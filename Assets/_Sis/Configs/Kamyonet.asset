@@ -1,0 +1,58 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 944f6843f762d4344906d1a149a1ce9e, type: 3}
+  m_Name: Kamyonet
+  m_EditorClassIdentifier: Assembly-CSharp::Sis.Vehicles.VehicleConfig
+  displayName: Arazi kamyoneti
+  mass: 1750
+  centerOfMass: {x: 0, y: -0.15, z: 0.05}
+  aeroDrag: 0.9
+  wheels:
+  - name: "\xD6n sol"
+    mount: {x: -0.82, y: -0.22, z: 1.4}
+    front: 1
+  - name: "\xD6n sa\u011F"
+    mount: {x: 0.82, y: -0.22, z: 1.4}
+    front: 1
+  - name: Arka sol
+    mount: {x: -0.82, y: -0.22, z: -1.45}
+    front: 0
+  - name: "Arka sa\u011F"
+    mount: {x: 0.82, y: -0.22, z: -1.45}
+    front: 0
+  wheelRadius: 0.43
+  tireWidth: 0.34
+  restLength: 0.52
+  springK: 50000
+  damperC: 4800
+  antiRoll: 26000
+  gripMul: 1
+  pacB: 8
+  pacC: 1.45
+  loadSensitivity: 0.12
+  peakTorque: 400
+  idleRpm: 850
+  redlineRpm: 6000
+  gears:
+  - 3.9
+  - 2.3
+  - 1.55
+  - 1.15
+  - 0.9
+  reverseGear: 3.6
+  finalDrive: 4.1
+  drivetrainEfficiency: 0.85
+  maxReverseSpeed: 7
+  has4x4: 1
+  start4x4: 1
+  steerMax: 0.62
+  steerFade: 0.055
