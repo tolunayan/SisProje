@@ -353,6 +353,7 @@ namespace Sis.Ground
 
         void LateUpdate()
         {
+            if (chunks == null) return; // Play sırasında kod yeniden derlendi; sahneyi yeniden başlatmak gerekir
             float now = Time.time;
             foreach (var c in chunks)
             {
