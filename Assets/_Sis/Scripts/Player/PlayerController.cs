@@ -36,6 +36,7 @@ namespace Sis.Player
         public float maxExitSpeed = 3f;
 
         public bool InVehicle => vehicle != null;
+        public bool ThirdPerson => thirdPerson;
         public RaycastVehicle Vehicle => vehicle;
 
         // zemin türü başına yürüme hızı çarpanı ve ayak izi derinliği (Asfalt, Çamur, Kar, Kum, Orman)
@@ -53,10 +54,16 @@ namespace Sis.Player
         RaycastVehicle nearby;
         string toast;
         float toastT;
+        PlayerTools tools;
+        float shake;
+
+        /// <summary>Kamera sarsıntısı ekler (vuruş, devrilen ağaç...).</summary>
+        public void AddShake(float amount) => shake = Mathf.Max(shake, amount);
 
         void Awake()
         {
             cc = GetComponent<CharacterController>();
+            tools = GetComponent<PlayerTools>();
             yaw = transform.eulerAngles.y;
         }
 
@@ -64,6 +71,12 @@ namespace Sis.Player
         {
             if (vehicleCamera != null) vehicleCamera.enabled = false;
             SetBodyVisible(thirdPerson);
+            var rs = Sis.World.ResourceScatter.Instance;
+            if (rs != null) rs.Impact += (p, s) =>
+            {
+                float d = Vector3.Distance(p, transform.position);
+                if (!InVehicle && d < 20f) AddShake(s * (1f - d / 20f));
+            };
         }
 
         void Update()
@@ -82,6 +95,7 @@ namespace Sis.Player
             if (k != null && k.eKey.wasPressedThisFrame)
             {
                 if (InVehicle) TryExit();
+                else if (tools != null && tools.TryCollect()) { }
                 else if (nearby != null) Enter(nearby);
             }
 
@@ -158,6 +172,7 @@ namespace Sis.Player
 
         void LateUpdate()
         {
+            shake *= Mathf.Exp(-Time.deltaTime * 9f);
             if (InVehicle || cam == null) return;
             Quaternion look = Quaternion.Euler(pitch, yaw, 0f);
             Vector3 eye = transform.position + Vector3.up * eyeHeight;
@@ -175,6 +190,13 @@ namespace Sis.Player
                     && hit.collider.gameObject != gameObject)
                     dist = Mathf.Max(0.6f, hit.distance - 0.1f);
                 cam.transform.SetPositionAndRotation(pivot + dir * dist, look);
+            }
+            if (shake > 0.001f)
+            {
+                float t = Time.time * 40f;
+                cam.transform.position += cam.transform.right * (Mathf.PerlinNoise(t, 0f) - 0.5f) * shake
+                                        + cam.transform.up * (Mathf.PerlinNoise(0f, t) - 0.5f) * shake;
+                cam.transform.rotation *= Quaternion.Euler((Mathf.PerlinNoise(t, 5f) - 0.5f) * shake * 30f, 0f, 0f);
             }
         }
 
@@ -252,14 +274,14 @@ namespace Sis.Player
                 GUI.Label(new Rect(w / 2 - 10, h / 2 - 12, 20, 24), "·", hint); // nişangah
 
             string msg = null;
-            if (!InVehicle && nearby != null) msg = $"<b>E</b>  {nearby.config.displayName} — bin";
+            if (!InVehicle && nearby != null && (tools == null || !tools.HasPickupNearby)) msg = $"<b>E</b>  {nearby.config.displayName} — bin";
             else if (InVehicle) msg = "<color=#ccc><b>E</b> in · <b>V</b> kamera</color>";
             if (toastT > 0f) msg = $"<color=#ffb070>{toast}</color>";
             if (msg != null) GUI.Label(new Rect(0, h * 0.72f, w, 30), msg, hint);
 
             if (!InVehicle)
                 GUI.Label(new Rect(0, h - 34, w, 24),
-                    "<color=#bbb><size=13>WASD yürü · Shift koş · Space zıpla · V 1./3. şahıs · E araca bin · tıkla: fareyi kilitle, Esc: bırak</size></color>", hint);
+                    "<color=#bbb><size=13>WASD yürü · Shift koş · Space zıpla · V 1./3. şahıs · 1/2/3 alet · sol tık vur · E al / bin · Tab envanter · Esc fareyi bırak</size></color>", hint);
         }
     }
 }

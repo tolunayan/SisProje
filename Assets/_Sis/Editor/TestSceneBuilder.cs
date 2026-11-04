@@ -6,6 +6,7 @@ using Sis.Core;
 using Sis.Ground;
 using Sis.Player;
 using Sis.Vehicles;
+using Sis.World;
 
 namespace Sis.EditorTools
 {
@@ -48,12 +49,16 @@ namespace Sis.EditorTools
             var mRamp = Mat("Rampa", new Color(0.55f, 0.55f, 0.52f));
             var mBody = Mat("Arac_Govde", new Color(0.72f, 0.33f, 0.14f), 0.45f, 0.2f);
             var mDark = Mat("Arac_Koyu", new Color(0.08f, 0.08f, 0.09f), 0.25f);
-            var mGlass = Mat("Arac_Cam", new Color(0.12f, 0.16f, 0.2f), 0.9f);
+            var mGlass = GlassMat("Arac_Cam_Seffaf");
             var mRim = Mat("Arac_Jant", new Color(0.45f, 0.45f, 0.47f), 0.5f, 0.8f);
             var mLamp = Mat("Arac_Far", new Color(1f, 0.9f, 0.65f), 0.9f);
             mLamp.EnableKeyword("_EMISSION");
             mLamp.SetColor("_EmissionColor", new Color(1f, 0.85f, 0.55f) * 2f);
             var mGround = GroundMat();
+            mGround.SetTexture("_BaseMap", TextureGen.Get(TextureGen.Pattern.Zemin));
+            mAsphalt.SetTexture("_BaseMap", TextureGen.Get(TextureGen.Pattern.Asfalt));
+            mAsphalt.SetTextureScale("_BaseMap", new Vector2(40f, 40f));
+            mAsphalt.SetColor("_BaseColor", new Color(0.36f, 0.38f, 0.4f));
 
             // Deforme olan arazi: 128 × 128 m, ortada artı şeklinde asfalt yol,
             // köşelerde çamur (+X +Z), kar (−X +Z), kum (−X −Z), orman toprağı (+X −Z)
@@ -87,6 +92,19 @@ namespace Sis.EditorTools
             car.transform.position = new Vector3(0f, 1.5f, 0f);
             car.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
 
+            // Ağaçlar ve kayalar (oyun başında araziye dağıtılır)
+            var scatterGo = new GameObject("Ağaçlar ve kayalar");
+            var sc = scatterGo.AddComponent<ResourceScatter>();
+            sc.trunkMat = Tex(Mat("Agac_Govde", new Color(0.42f, 0.32f, 0.24f)), TextureGen.Pattern.Kabuk, new Vector2(1f, 3f));
+            sc.crownMat = Tex(Mat("Agac_Tac", new Color(0.2f, 0.3f, 0.19f)), TextureGen.Pattern.Yaprak, new Vector2(2f, 2f));
+            sc.snowCrownMat = Tex(Mat("Agac_Tac_Karli", new Color(0.72f, 0.78f, 0.8f)), TextureGen.Pattern.Yaprak, new Vector2(2f, 2f));
+            sc.rockMat = Tex(Mat("Kaya", new Color(0.55f, 0.52f, 0.48f)), TextureGen.Pattern.Kaya, new Vector2(1.5f, 1.5f));
+            sc.logMat = Tex(Mat("Kutuk", new Color(0.55f, 0.42f, 0.28f)), TextureGen.Pattern.Kabuk, new Vector2(1f, 1f));
+            sc.stoneMat = sc.rockMat;
+            sc.chipWoodMat = Mat("Yonga", new Color(0.78f, 0.64f, 0.44f));
+            sc.chipStoneMat = Mat("Kirinti", new Color(0.6f, 0.58f, 0.55f));
+            sc.leafMat = Mat("Yaprak_Parca", new Color(0.24f, 0.34f, 0.2f));
+
             // Kamera
             var camComp = Object.FindAnyObjectByType<Camera>();
             var cam = camComp != null ? camComp.gameObject : new GameObject("Main Camera", typeof(Camera));
@@ -103,6 +121,10 @@ namespace Sis.EditorTools
             player.transform.position = new Vector3(-3f, 0.3f, 3.5f);
             player.transform.rotation = Quaternion.Euler(0f, 120f, 0f);
             var pc = player.GetComponent<PlayerController>();
+            var tools = player.GetComponent<PlayerTools>();
+            tools.handleMat = Mat("Alet_Sap", new Color(0.45f, 0.32f, 0.2f));
+            tools.axeHeadMat = Mat("Alet_Balta", new Color(0.55f, 0.57f, 0.6f), 0.6f, 0.8f);
+            tools.pickHeadMat = Mat("Alet_Kazma", new Color(0.35f, 0.36f, 0.38f), 0.5f, 0.8f);
             pc.cam = cam.GetComponent<Camera>();
             pc.vehicleCamera = follow;
             car.GetComponent<VehicleInput>().hasDriver = false;
@@ -120,6 +142,7 @@ namespace Sis.EditorTools
             EditorUtility.DisplayDialog("Sis",
                 "Araç test sahnesi hazır: " + ScenePath + "\n\nPlay'e bas. W/S gaz-fren, A/D direksiyon, Space el freni, F 4×4, R doğrult.\n" +
                 "Yaya başlıyorsun: E ile kamyonete bin, E ile in, V kamera.\n" +
+                "Ağaç: 2 balta + sol tık · Kaya: 3 kazma + sol tık · E topla · Tab envanter.\n" +
                 "Araç kavşakta doğuya bakıyor. Sol önde çamur, sağ önde orman toprağı, arkada kar ve kum.\n" +
                 "Güneye giden yolda tümsekler, arazinin doğusunda rampalar var. F2: izleri temizle.",
                 "Tamam");
@@ -158,6 +181,26 @@ namespace Sis.EditorTools
             Box(vis, "Panjur", dark, new Vector3(0f, 0.0f, 2.405f), new Vector3(1.1f, 0.3f, 0.02f));
             Box(vis, "Far sol", lamp, new Vector3(-0.68f, 0.02f, 2.405f), new Vector3(0.3f, 0.18f, 0.02f));
             Box(vis, "Far sağ", lamp, new Vector3(0.68f, 0.02f, 2.405f), new Vector3(0.3f, 0.18f, 0.02f));
+
+            // Kabin içi (kokpit kamerası için): torpido, gösterge, direksiyon, koltuklar
+            var gauge = Mat("Arac_Gosterge", new Color(0.18f, 0.2f, 0.2f), 0.6f);
+            gauge.EnableKeyword("_EMISSION");
+            gauge.SetColor("_EmissionColor", new Color(0.9f, 0.55f, 0.2f) * 0.25f);
+            Box(vis, "Torpido", dark, new Vector3(0f, 0.36f, 1.0f), new Vector3(1.68f, 0.2f, 0.36f));
+            Box(vis, "Torpido üstü", dark, new Vector3(0f, 0.47f, 1.1f), new Vector3(1.68f, 0.03f, 0.2f));
+            Box(vis, "Gösterge", gauge, new Vector3(-0.42f, 0.5f, 0.92f), new Vector3(0.36f, 0.12f, 0.03f)).transform.localRotation = Quaternion.Euler(-20f, 0f, 0f);
+            var colm = Box(vis, "Direksiyon mili", dark, new Vector3(-0.42f, 0.46f, 0.86f), new Vector3(0.05f, 0.05f, 0.3f));
+            colm.transform.localRotation = Quaternion.Euler(-25f, 0f, 0f);
+            var wheel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            wheel.name = "Direksiyon";
+            Object.DestroyImmediate(wheel.GetComponent<Collider>());
+            wheel.transform.SetParent(vis, false);
+            wheel.transform.localPosition = new Vector3(-0.42f, 0.55f, 0.72f);
+            wheel.transform.localRotation = Quaternion.Euler(65f, 0f, 0f);
+            wheel.transform.localScale = new Vector3(0.36f, 0.012f, 0.36f);
+            wheel.GetComponent<Renderer>().sharedMaterial = dark;
+            Box(vis, "Koltuk sol", dark, new Vector3(-0.42f, 0.42f, -0.05f), new Vector3(0.5f, 0.55f, 0.12f));
+            Box(vis, "Koltuk sağ", dark, new Vector3(0.42f, 0.42f, -0.05f), new Vector3(0.5f, 0.55f, 0.12f));
 
             // Tekerlekler: pivot (dönme ekseni yerel X) + lastik + jant
             var wheels = new Transform[cfg.wheels.Length];
@@ -212,7 +255,9 @@ namespace Sis.EditorTools
                 Box(vis, "Sırt çantası", dark, new Vector3(0f, 1.18f, -0.24f), new Vector3(0.4f, 0.5f, 0.2f)).GetComponent<Renderer>(),
             };
 
+            root.AddComponent<Inventory>();
             var pc = root.AddComponent<PlayerController>();
+            root.AddComponent<PlayerTools>();
             pc.bodyRenderers = parts.ToArray();
             return root;
         }
@@ -265,6 +310,33 @@ namespace Sis.EditorTools
             m.SetFloat("_Metallic", 0f);
             m.SetFloat("_Surface", 0f);
             m.SetFloat("_ReceiveShadows", 1f);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        static Material Tex(Material m, TextureGen.Pattern p, Vector2 tiling)
+        {
+            m.SetTexture("_BaseMap", TextureGen.Get(p));
+            m.SetTextureScale("_BaseMap", tiling);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// <summary>Şeffaf cam (URP Lit, Transparent).</summary>
+        static Material GlassMat(string name)
+        {
+            var m = Mat(name, new Color(0.55f, 0.65f, 0.72f, 0.18f), 0.95f);
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 0f);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            m.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            m.SetColor("_BaseColor", new Color(0.55f, 0.65f, 0.72f, 0.18f));
             EditorUtility.SetDirty(m);
             return m;
         }

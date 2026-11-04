@@ -26,6 +26,8 @@ namespace Sis.Ground
         [Tooltip("Bir parçanın (chunk) bir kenarındaki hücre sayısı.")]
         public int chunkCells = 64;
         public Material material;
+        [Tooltip("Doku tekrarı: 1 / metre. 0.25 → doku her 4 m'de bir tekrar eder.")]
+        public float uvScale = 0.25f;
 
         [Header("Şekil")]
         [Tooltip("Asfalt yolların yarı genişliği (m).")]
@@ -148,7 +150,12 @@ namespace Sis.Ground
                     c.mesh = new Mesh { name = go.name };
                     c.mesh.MarkDynamic();
                     FillChunk(c, w, h);
+                    var uv = new Vector2[w * h];
+                    for (int j = 0; j < h; j++)
+                        for (int i = 0; i < w; i++)
+                            uv[j * w + i] = new Vector2((c.i0 + i) * cellSize * uvScale, (c.j0 + j) * cellSize * uvScale);
                     c.mesh.vertices = c.verts;
+                    c.mesh.uv = uv;
                     c.mesh.triangles = tris;
                     c.mesh.normals = c.normals;
                     c.mesh.colors32 = c.colors;
@@ -205,6 +212,7 @@ namespace Sis.Ground
                     c = baseC * (1f - Mathf.Clamp01(depth * 1.4f) * 0.45f - wear[g] * 0.15f + bermH * 0.25f);
                     break;
             }
+            c *= 1.18f; // doku ortalama ~0.85 karartır; telafi
             c.a = 1f;
             return c;
         }
