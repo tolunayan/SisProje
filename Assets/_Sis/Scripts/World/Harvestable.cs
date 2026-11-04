@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Sis.World
 {
     public enum HarvestKind { Agac, Kaya }
-    public enum ToolKind { El, Balta, Kazma }
+    public enum ToolKind { El, Balta, Kazma, Mesale }
 
     /// <summary>
     /// Kesilebilen ağaç / kırılabilen kaya.
@@ -31,12 +31,15 @@ namespace Sis.World
         float sway, swayVel;
         Vector3 swayAxis = Vector3.right;
         float jiggle;
-        Vector3 visualScale;
+        Vector3 visualScale, visualPos;
 
-        void Awake()
+        void Awake() => Hp = maxHp;
+
+        // görsel, bileşen eklendikten sonra atanıyor → ölçeği Start'ta al (Awake'te sıfır kalıyordu: kaya ilk vuruşta kayboluyordu)
+        void Start()
         {
             Hp = maxHp;
-            if (visual != null) visualScale = visual.localScale;
+            if (visual != null) { visualScale = visual.localScale; visualPos = visual.localPosition; }
         }
 
         /// <summary>fromDir: oyuncudan hedefe doğru yatay yön.</summary>
@@ -83,8 +86,11 @@ namespace Sis.World
             else if (kind == HarvestKind.Kaya && jiggle > 0.001f)
             {
                 jiggle *= Mathf.Exp(-dt * 9f);
-                float s = 1f + Mathf.Sin(Time.time * 60f) * 0.05f * jiggle;
+                if (visualScale == Vector3.zero) visualScale = visual.localScale;
+                // sarsıntı: küçük titreşim ve hafif yana kayma
+                float s = 1f + Mathf.Sin(Time.time * 60f) * 0.035f * jiggle;
                 visual.localScale = visualScale * s;
+                visual.localPosition = visualPos + new Vector3(Mathf.Sin(Time.time * 53f), 0f, Mathf.Cos(Time.time * 47f)) * 0.025f * jiggle;
             }
         }
 

@@ -84,6 +84,18 @@ namespace Sis.Vehicles
         [Tooltip("Hız arttıkça açının azalması: maks / (1 + hız * bu).")]
         public float steerFade = 0.055f;
 
+        [Header("Fren")]
+        [Tooltip("Ön tekerlere giden fren payı (arka = 1 - bu). 0.62 ≈ %62 ön.")]
+        [Range(0.3f, 0.8f)] public float brakeBias = 0.62f;
+        [Tooltip("Azami fren gücü (tekerin yüküne oran, iki aks toplamı).")]
+        public float brakeStrength = 2.0f;
+        [Tooltip("ABS: fren, tutuşun en fazla bu oranını kullanır; kalanı direksiyona kalır.")]
+        [Range(0.5f, 1f)] public float absLimit = 0.78f;
+
+        [Header("Zemin geçişi")]
+        [Tooltip("Teker yeni zemine geçince tutuş bu kadar metrede yeni değere ulaşır (ani tutuş sıçraması olmasın).")]
+        public float surfaceBlendDistance = 0.8f;
+
         public float TorqueAt(float rpm)
         {
             float x = rpm / redlineRpm;

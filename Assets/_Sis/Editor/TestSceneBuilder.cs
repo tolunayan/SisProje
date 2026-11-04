@@ -106,11 +106,20 @@ namespace Sis.EditorTools
             }
 
             // Araç: kavşakta, doğuya (+X) bakıyor; sağında çamur, solunda orman toprağı
-            var pickupModel = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Pack_Pickup/Prefabs/Pickup.prefab");
-            var car = pickupModel != null ? BuildPickupModel(ref cfg, pickupModel) : null;
+            var car = BuildModelVehicle(PackPickup, cfg);
             if (car == null) car = BuildPickup(cfg, mBody, mDark, mGlass, mRim, mLamp);
             car.transform.position = new Vector3(0f, 1.5f, 0f);
             car.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+
+            // park edilmiş diğer kamyonetler (yolun kuzey kolunda, yan yana); E ile hangisine yakınsan ona binersin
+            int[] variants = { 1, 3, 5 };
+            for (int i = 0; i < variants.Length; i++)
+            {
+                var other = BuildModelVehicle(MiniPickup(variants[i]), cfg);
+                if (other == null) break;
+                other.transform.position = new Vector3(-2.3f, 1.2f, 10f + i * 5.5f);
+                other.transform.rotation = Quaternion.Euler(0f, 0f, 0f);
+            }
 
             // Ağaçlar ve kayalar (oyun başında araziye dağıtılır)
             var scatterGo = new GameObject("Ağaçlar ve kayalar");
@@ -124,6 +133,11 @@ namespace Sis.EditorTools
             sc.chipWoodMat = Mat("Yonga", new Color(0.78f, 0.64f, 0.44f));
             sc.chipStoneMat = Mat("Kirinti", new Color(0.6f, 0.58f, 0.55f));
             sc.maxTrees = 170;
+            sc.fireMat = ParticleMat("Ates_Parcacik", true);
+            sc.smokeMat = ParticleMat("Duman_Parcacik", false);
+            sc.plankMat = Tex(Mat("Tahta", new Color(0.6f, 0.45f, 0.3f)), TextureGen.Pattern.Kabuk, new Vector2(2f, 1f));
+            sc.ghostMat = GhostMat("Onizleme_Iyi", new Color(0.45f, 0.9f, 0.6f, 0.38f));
+            sc.ghostBadMat = GhostMat("Onizleme_Kotu", new Color(1f, 0.35f, 0.3f, 0.38f));
             sc.leafMat = Mat("Yaprak_Parca", new Color(0.24f, 0.34f, 0.2f));
             const string T = Demo + "Prefabs/Trees/";
             sc.treePrefabs = Prefabs(T + "Pines/Pine_A/Pine_A", T + "Pines/Pine_B/Pine_B", T + "Pines/Pine_C/Pine_C", T + "Pines/Pine_D/Pine_D",
@@ -167,13 +181,20 @@ namespace Sis.EditorTools
             var dn = new GameObject("Gece-gündüz").AddComponent<DayNight>();
             dn.sun = sun;
 
+            // araç ayar referanslarını tazele (kopmuş olabilir)
+            foreach (var v in Object.FindObjectsByType<RaycastVehicle>(FindObjectsSortMode.None))
+                if (v.config == null)
+                    v.config = AssetDatabase.LoadAssetAtPath<VehicleConfig>(Root + "/Configs/" + (v.name.StartsWith("Mini") ? "MiniKamyonet" : "Kamyonet") + ".asset");
+
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
             Selection.activeGameObject = car;
             EditorUtility.DisplayDialog("Sis",
                 "Araç test sahnesi hazır: " + ScenePath + "\n\nPlay'e bas. W/S gaz-fren, A/D direksiyon, Space el freni, F 4×4, R doğrult.\n" +
                 "Yaya başlıyorsun: E ile kamyonete bin, E ile in, V kamera.\n" +
-                "Ağaç: 2 balta + sol tık · Kaya: 3 kazma + sol tık · E topla · Tab envanter.\n" +
+                "Ağaç: 2 balta + sol tık (basılı tut) · Kaya: 3 kazma · E topla · Tab envanter · C üretim.\n" +
+                "Kamp ateşi: 4 taş + 2 odun (1 kütükten 3 odun). Yerleştir, E ile yak, E ile odun at.\n" +
+                "Kavşağın kuzeyinde 3 mini kamyonet park halinde; E ile hangisine yakınsan ona binersin.\n" +
                 "Araç kavşakta doğuya bakıyor. Sol önde çamur, sağ önde orman toprağı, arkada kar ve kum.\n" +
                 "Güneye giden yolda tümsekler, arazinin doğusunda rampalar var. F2: izleri temizle. N: gece/gündüz.",
                 "Tamam");
@@ -277,6 +298,44 @@ namespace Sis.EditorTools
         }
 
 
+        // ---------- Üretim malzemeleri ----------
+
+        /// <summary>Parçacık malzemesi: alev için toplamalı (parlayan), duman için normal saydam.</summary>
+        static Material ParticleMat(string name, bool additive)
+        {
+            string path = Root + "/Materials/" + name + ".mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (m == null)
+            {
+                m = new Material(sh);
+                AssetDatabase.CreateAsset(m, path);
+            }
+            if (sh != null) m.shader = sh;
+            m.SetTexture("_BaseMap", TextureGen.Soft());
+            m.SetColor("_BaseColor", Color.white);
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", additive ? 2f : 0f);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)(additive ? UnityEngine.Rendering.BlendMode.One : UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha));
+            m.SetFloat("_ZWrite", 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            if (additive) m.EnableKeyword("_BLENDMODE_ADD"); else m.DisableKeyword("_BLENDMODE_ADD");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        static Material GhostMat(string name, Color c)
+        {
+            var m = Mat(name, c, 0.6f);
+            MakeTransparent(m, c);
+            m.EnableKeyword("_EMISSION");
+            m.SetColor("_EmissionColor", new Color(c.r, c.g, c.b) * 0.35f);
+            return m;
+        }
+
         // ---------- Hazır paketler ----------
 
         /// <summary>Var olan prefab'ları yükler (".prefab" eklenir); bulunamayanları atlar.</summary>
@@ -348,15 +407,98 @@ namespace Sis.EditorTools
             return null;
         }
 
-        /// <summary>
-        /// Hazır kamyonet modeli (Pack_Pickup) + bizim ışın tekerlekli fiziğimiz.
-        /// Modelin kendi script/çarpıştırıcı/rigidbody'si silinir; tekerlek ölçüleri modelden okunup araç ayarına yazılır.
-        /// </summary>
-        static GameObject BuildPickupModel(ref VehicleConfig cfg, GameObject prefab)
+        /// <summary>Hazır araç modeli tarifi: hangi prefab, tekerlek ve direksiyon parçalarının adları, hedef iz genişliği.</summary>
+        class ModelSpec
         {
-            var root = new GameObject("Kamyonet");
+            public string prefabPath, configName, displayName, objectName;
+            public string[] wheels;     // ön sol, ön sağ, arka sol, arka sağ
+            public string steering;     // direksiyon simidi parçası (yoksa null)
+            public float track;         // hedef iz genişliği (m)
+            public float mass = 1750f;
+            public float peakTorque = 400f;
+        }
+
+        static readonly ModelSpec PackPickup = new ModelSpec
+        {
+            prefabPath = "Assets/Pack_Pickup/Prefabs/Pickup.prefab", configName = "Kamyonet", displayName = "Arazi kamyoneti",
+            objectName = "Kamyonet", wheels = new[] { "FL_Mesh", "FR_Mesh", "BL_Mesh", "BR_Mesh" }, steering = "SteeringWheel",
+            track = 1.8f, mass = 1850f, peakTorque = 420f,
+        };
+
+        static ModelSpec MiniPickup(int variant) => new ModelSpec
+        {
+            prefabPath = $"Assets/Premisul/Low Poly Vehicles/Mini Pickup Truck 2/Prefabs/Mini_Pickup_truck_2_{variant}.prefab",
+            configName = "MiniKamyonet", displayName = "Mini kamyonet", objectName = $"Mini kamyonet {variant}",
+            wheels = new[] { "Pickup_Truck_02_Wheel_FL", "Pickup_Truck_02_Wheel_FR", "Pickup_Truck_02_Wheel_RL", "Pickup_Truck_02_Wheel_RR" },
+            steering = "Pickup_Truck_02_Steering", track = 1.55f, mass = 1250f, peakTorque = 300f,
+        };
+
+        /// <summary>Araç başına ayrı ayar dosyası (yoksa temel ayardan kopyalanır).</summary>
+        static VehicleConfig ConfigFor(string name, VehicleConfig template)
+        {
+            string path = Root + "/Configs/" + name + ".asset";
+            var c = AssetDatabase.LoadAssetAtPath<VehicleConfig>(path);
+            if (c == null)
+            {
+                c = template != null ? Object.Instantiate(template) : ScriptableObject.CreateInstance<VehicleConfig>();
+                AssetDatabase.CreateAsset(c, path);
+            }
+            return c;
+        }
+
+        /// <summary>Eski (Built-in) shader'lı malzemeleri URP Lit kopyalarıyla değiştirir; yoksa pembe görünür.</summary>
+        static void FixMaterials(GameObject go)
+        {
+            var urp = Shader.Find("Universal Render Pipeline/Lit");
+            if (urp == null) return;
+            EnsureFolder(Root + "/Materials", "Modeller");
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i];
+                    if (m == null || m.shader == null) continue;
+                    string sn = m.shader.name;
+                    if (sn.StartsWith("Universal Render Pipeline") || sn.StartsWith("Shader Graphs") || sn.StartsWith("Sis/")) continue;
+                    string path = Root + "/Materials/Modeller/" + m.name + "_URP.mat";
+                    var nm = AssetDatabase.LoadAssetAtPath<Material>(path);
+                    if (nm == null)
+                    {
+                        nm = new Material(urp);
+                        var tex = m.HasProperty("_MainTex") ? m.GetTexture("_MainTex") : null;
+                        Color col = m.HasProperty("_Color") ? m.GetColor("_Color") : Color.white;
+                        if (tex != null) nm.SetTexture("_BaseMap", tex);
+                        nm.SetColor("_BaseColor", col);
+                        nm.SetFloat("_Smoothness", m.HasProperty("_Glossiness") ? m.GetFloat("_Glossiness") * 0.6f : 0.3f);
+                        nm.SetFloat("_Metallic", m.HasProperty("_Metallic") ? m.GetFloat("_Metallic") : 0f);
+                        bool glass = m.name.ToLower().Contains("glass") || col.a < 0.95f;
+                        if (glass) MakeTransparent(nm, new Color(col.r, col.g, col.b, Mathf.Min(col.a, 0.45f)));
+                        if (m.name.ToLower().Contains("light") && m.HasProperty("_EmissionColor"))
+                        {
+                            nm.EnableKeyword("_EMISSION");
+                            nm.SetColor("_EmissionColor", m.GetColor("_EmissionColor"));
+                        }
+                        AssetDatabase.CreateAsset(nm, path);
+                    }
+                    mats[i] = nm; changed = true;
+                }
+                if (changed) r.sharedMaterials = mats;
+            }
+        }
+
+        /// <summary>
+        /// Hazır araç modeli + bizim ışın tekerlekli fiziğimiz.
+        /// Modelin kendi script/çarpıştırıcı/rigidbody'si silinir; tekerlek ölçüleri modelden okunup aracın ayar dosyasına yazılır.
+        /// </summary>
+        static GameObject BuildModelVehicle(ModelSpec spec, VehicleConfig template)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(spec.prefabPath);
+            if (prefab == null) return null;
+
+            var root = new GameObject(spec.objectName);
             var rb = root.AddComponent<Rigidbody>();
-            rb.mass = cfg.mass;
 
             var vis = new GameObject("Görsel").transform;
             vis.SetParent(root.transform, false);
@@ -365,33 +507,40 @@ namespace Sis.EditorTools
             foreach (var mb in inst.GetComponentsInChildren<MonoBehaviour>(true)) Object.DestroyImmediate(mb);
             foreach (var c in inst.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
             foreach (var r in inst.GetComponentsInChildren<Rigidbody>(true)) Object.DestroyImmediate(r);
-            // paket açma sırasında ayar dosyası yeniden yüklenmiş olabilir → taze referans al
-            if (cfg == null) cfg = AssetDatabase.LoadAssetAtPath<VehicleConfig>(ConfigPath);
+            FixMaterials(inst);
+            // paket açma sırasında ayar dosyaları yeniden yüklenmiş olabilir → taze referans al (sonra)
             inst.transform.SetParent(vis, false);
             inst.transform.localPosition = Vector3.zero;
             inst.transform.localRotation = Quaternion.identity;
             inst.transform.localScale = Vector3.one;
 
-            // tekerlekler: model sırası bizim sıramızla aynı (ön sol, ön sağ, arka sol, arka sağ)
-            string[] names = { "FL_Mesh", "FR_Mesh", "BL_Mesh", "BR_Mesh" };
             var wt = new Transform[4];
-            for (int i = 0; i < 4; i++) wt[i] = FindDeep(inst.transform, names[i]);
+            for (int i = 0; i < 4; i++) wt[i] = FindDeep(inst.transform, spec.wheels[i]);
             if (System.Array.Exists(wt, w => w == null || w.GetComponent<Renderer>() == null))
             {
-                Debug.LogWarning("Sis: kamyonet modelinde tekerlek bulunamadı, kutu araç kullanılıyor.");
+                Debug.LogWarning("Sis: " + spec.objectName + " modelinde tekerlek bulunamadı.");
                 Object.DestroyImmediate(root);
                 Object.DestroyImmediate(inst);
                 return null;
             }
 
-            // ölçek: iz genişliği bizim aracınkiyle aynı olsun (1.64 m)
+            if (template == null) template = AssetDatabase.LoadAssetAtPath<VehicleConfig>(ConfigPath);
+            // değerleri önce bellekteki bir kopyada hesapla; dosyaya en sonda yaz
+            // (paket açma / malzeme oluşturma sırasında ayar dosyaları yeniden yüklenip referans kopabiliyor)
+            var cfg = template != null ? Object.Instantiate(template) : ScriptableObject.CreateInstance<VehicleConfig>();
+            cfg.displayName = spec.displayName;
+            cfg.mass = spec.mass;
+            cfg.peakTorque = spec.peakTorque;
+            rb.mass = cfg.mass;
+
+            // ölçek: iz genişliği hedefe otursun
             var wb = new Bounds[4];
             for (int i = 0; i < 4; i++) wb[i] = wt[i].GetComponent<Renderer>().bounds;
             float rawTrack = Mathf.Abs(wb[1].center.x - wb[0].center.x);
-            float s = 1.64f / Mathf.Max(0.01f, rawTrack);
+            float s = spec.track / Mathf.Max(0.01f, rawTrack);
             vis.localScale = Vector3.one * s;
 
-            // tekerlek merkezlerini aracın yerel uzayına taşı: XZ ortada, Y = bağlantı − (yay boyu − durağan sıkışma)
+            // tekerlek merkezleri: XZ ortada, Y = bağlantı − (yay boyu − durağan sıkışma)
             const float mountY = -0.22f;
             for (int i = 0; i < 4; i++) wb[i] = wt[i].GetComponent<Renderer>().bounds;
             Vector3 mid = (wb[0].center + wb[1].center + wb[2].center + wb[3].center) * 0.25f;
@@ -399,9 +548,8 @@ namespace Sis.EditorTools
             float wheelY = mountY - (cfg.restLength - staticComp);
             vis.localPosition = new Vector3(-mid.x, wheelY - mid.y, -mid.z);
 
-            float radius = wb[0].extents.y;
-            cfg.wheelRadius = radius;
-            cfg.tireWidth = wb[0].size.x;
+            cfg.wheelRadius = wb[0].extents.y;
+            cfg.tireWidth = Mathf.Max(0.15f, wb[0].size.x);
             var pivots = new Transform[4];
             for (int i = 0; i < 4; i++)
             {
@@ -414,26 +562,46 @@ namespace Sis.EditorTools
                 pivots[i] = pivot;
             }
 
-            // gövde çarpışması: tekerlekler hariç bütün parçaların kutusu
-            var bodyR = new System.Collections.Generic.List<Renderer>();
-            foreach (var r in inst.GetComponentsInChildren<Renderer>()) bodyR.Add(r);
-            var bb = RendBounds(bodyR);
+            // gövde çarpışması: tekerlekler hariç bütün parçalar
+            var bb = RendBounds(inst.GetComponentsInChildren<Renderer>());
             float h = bb.size.y;
+            cfg.centerOfMass = new Vector3(0f, mountY - 0.05f, bb.center.z * 0.3f);
             var colLow = root.AddComponent<BoxCollider>();
             colLow.center = new Vector3(bb.center.x, bb.min.y + h * 0.36f, bb.center.z);
             colLow.size = new Vector3(bb.size.x * 0.92f, h * 0.5f, bb.size.z * 0.96f);
 
-            // sürücü gözü ve kabin: direksiyonun biraz arkası ve üstü
-            var steer = FindDeep(inst.transform, "SteeringWheel");
-            Vector3 sw = steer != null && steer.GetComponent<Renderer>() != null
-                ? steer.GetComponent<Renderer>().bounds.center
+            // direksiyon: kendi ekseni etrafında döner; sürücü gözü onun arkası ve üstü
+            var steer = spec.steering != null ? FindDeep(inst.transform, spec.steering) : null;
+            var steerR = steer != null ? steer.GetComponent<Renderer>() : null;
+            Vector3 sw = steerR != null ? steerR.bounds.center
                 : new Vector3(-bb.size.x * 0.22f, bb.min.y + h * 0.6f, bb.center.z + bb.size.z * 0.1f);
             cfg.seat = sw + new Vector3(0f, 0.3f, -0.42f);
             var colCab = root.AddComponent<BoxCollider>();
-            float cabTop = bb.max.y;
-            float cabBottom = bb.min.y + h * 0.55f;
+            float cabTop = bb.max.y, cabBottom = bb.min.y + h * 0.55f;
             colCab.center = new Vector3(bb.center.x, (cabTop + cabBottom) * 0.5f, sw.z - 0.35f);
             colCab.size = new Vector3(bb.size.x * 0.85f, cabTop - cabBottom, 1.5f);
+
+            if (steerR != null)
+            {
+                // simidin düzlem normali = mesh'in en ince ekseni
+                var mfS = steer.GetComponent<MeshFilter>();
+                var mesh = mfS != null ? mfS.sharedMesh : null;
+                Vector3 axisLocal = Vector3.forward;
+                if (mesh != null)
+                {
+                    var e = mesh.bounds.size;
+                    axisLocal = e.x <= e.y && e.x <= e.z ? Vector3.right : e.y <= e.z ? Vector3.up : Vector3.forward;
+                }
+                Vector3 axis = root.transform.InverseTransformDirection(steer.TransformDirection(axisLocal)).normalized;
+                if (Vector3.Dot(axis, Vector3.forward) < 0f) axis = -axis;
+                var sp = new GameObject("Direksiyon ekseni").transform;
+                sp.SetParent(root.transform, false);
+                sp.localPosition = sw;
+                steer.SetParent(sp, true);
+                var swv = root.AddComponent<SteeringWheelVisual>();
+                swv.pivot = sp;
+                swv.axis = axis;
+            }
 
             // farlar (gece yanar)
             for (int side = -1; side <= 1; side += 2)
@@ -453,14 +621,19 @@ namespace Sis.EditorTools
                 l.enabled = false;
             }
 
-            if (cfg == null) cfg = AssetDatabase.LoadAssetAtPath<VehicleConfig>(ConfigPath);
-            EditorUtility.SetDirty(cfg);
+            var asset = ConfigFor(spec.configName, null);
+            EditorUtility.CopySerialized(cfg, asset);
+            asset.name = spec.configName;
+            EditorUtility.SetDirty(asset);
+            AssetDatabase.SaveAssets();
+            Object.DestroyImmediate(cfg);
 
             var veh = root.AddComponent<RaycastVehicle>();
-            veh.config = cfg;
+            veh.config = asset;
             veh.wheelVisuals = pivots;
-            root.AddComponent<VehicleInput>();
+            root.AddComponent<VehicleInput>().hasDriver = false;
             root.AddComponent<VehicleHud>();
+            root.AddComponent<VehicleDirt>();
             return root;
         }
 
@@ -495,6 +668,8 @@ namespace Sis.EditorTools
             root.AddComponent<Inventory>();
             var pc = root.AddComponent<PlayerController>();
             root.AddComponent<PlayerTools>();
+            root.AddComponent<Crafting>();
+            root.AddComponent<InventoryScreen>();
             pc.bodyRenderers = parts.ToArray();
             return root;
         }

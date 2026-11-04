@@ -39,6 +39,12 @@ namespace Sis.World
         public Material chipWoodMat;
         public Material chipStoneMat;
         public Material leafMat;
+        [Header("Üretim")]
+        public Material fireMat;
+        public Material smokeMat;
+        public Material plankMat;
+        public Material ghostMat;
+        public Material ghostBadMat;
 
         /// <summary>Yere çarpma (ağaç devrilmesi, kaya parçalanması) olayı; kamera sarsıntısı için.</summary>
         public System.Action<Vector3, float> Impact;

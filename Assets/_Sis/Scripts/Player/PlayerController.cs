@@ -55,6 +55,7 @@ namespace Sis.Player
         string toast;
         float toastT;
         PlayerTools tools;
+        Inventory inventory;
         float shake;
 
         /// <summary>Kamera sarsıntısı ekler (vuruş, devrilen ağaç...).</summary>
@@ -64,6 +65,7 @@ namespace Sis.Player
         {
             cc = GetComponent<CharacterController>();
             tools = GetComponent<PlayerTools>();
+            inventory = GetComponent<Inventory>();
             yaw = transform.eulerAngles.y;
         }
 
@@ -88,14 +90,16 @@ namespace Sis.Player
             // imleç kilidi (araçtayken FollowCamera yönetiyor)
             if (!InVehicle)
             {
-                if (m != null && m.leftButton.wasPressedThisFrame) { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
+                if (m != null && m.leftButton.wasPressedThisFrame && !UiState.MenuOpen) { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
                 if (k != null && k.escapeKey.wasPressedThisFrame) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
             }
 
             if (k != null && k.eKey.wasPressedThisFrame)
             {
                 if (InVehicle) TryExit();
+                else if (UiState.MenuOpen) { }
                 else if (tools != null && tools.TryCollect()) { }
+                else if (tools != null && tools.TryInteract()) { }
                 else if (nearby != null) Enter(nearby);
             }
 
@@ -106,10 +110,11 @@ namespace Sis.Player
                 return;
             }
 
+            if (k != null && k.hKey.wasPressedThisFrame) showHelp = !showHelp;
             if (k != null && k.vKey.wasPressedThisFrame) { thirdPerson = !thirdPerson; SetBodyVisible(thirdPerson); }
 
             // fare ile bakış
-            if (m != null && Cursor.lockState == CursorLockMode.Locked)
+            if (m != null && Cursor.lockState == CursorLockMode.Locked && !UiState.MenuOpen)
             {
                 Vector2 d = m.delta.ReadValue() * mouseSensitivity;
                 yaw += d.x;
@@ -120,7 +125,7 @@ namespace Sis.Player
             // hareket
             float f = 0, r = 0;
             bool run = false, jump = false;
-            if (k != null)
+            if (k != null && !UiState.MenuOpen)
             {
                 f = (k.wKey.isPressed || k.upArrowKey.isPressed ? 1 : 0) - (k.sKey.isPressed || k.downArrowKey.isPressed ? 1 : 0);
                 r = (k.dKey.isPressed || k.rightArrowKey.isPressed ? 1 : 0) - (k.aKey.isPressed || k.leftArrowKey.isPressed ? 1 : 0);
@@ -134,6 +139,7 @@ namespace Sis.Player
                 surf = ground.SurfaceAt(transform.position.x, transform.position.z);
 
             float spd = (run ? runSpeed : walkSpeed) * surfSpeed[(int)surf];
+            if (inventory != null && inventory.Overweight) spd *= 0.6f;
             Vector3 wish = transform.forward * f + transform.right * r;
             if (wish.sqrMagnitude > 1f) wish.Normalize();
             bool grounded = cc.isGrounded;
@@ -241,7 +247,7 @@ namespace Sis.Player
             if (vehicleCamera != null) vehicleCamera.enabled = false;
 
             // sürücü kapısından in: aracın soluna, yere
-            Vector3 p = v.transform.TransformPoint(new Vector3(-(1.95f), 0f, v.config.seat.z));
+            Vector3 p = v.transform.TransformPoint(new Vector3((v.config.seat.x > 0f ? 1f : -1f) * 1.95f, 0f, v.config.seat.z));
             p.y += 1.5f;
             if (Physics.Raycast(p, Vector3.down, out RaycastHit hit, 6f, ~0, QueryTriggerInteraction.Ignore))
                 p.y = hit.point.y + 0.05f;
@@ -264,24 +270,28 @@ namespace Sis.Player
 
         void Toast(string s) { toast = s; toastT = 2f; }
 
-        GUIStyle hint;
         void OnGUI()
         {
-            hint ??= new GUIStyle(GUI.skin.label) { fontSize = 18, alignment = TextAnchor.MiddleCenter, richText = true };
+            if (UiState.MenuOpen) return;
+            Sis.UI.UiSkin.Ensure();
             float w = Screen.width, h = Screen.height;
-
-            if (!InVehicle && !thirdPerson)
-                GUI.Label(new Rect(w / 2 - 10, h / 2 - 12, 20, 24), "·", hint); // nişangah
 
             string msg = null;
             if (!InVehicle && nearby != null && (tools == null || !tools.HasPickupNearby)) msg = $"<b>E</b>  {nearby.config.displayName} — bin";
             else if (InVehicle) msg = "<color=#ccc><b>E</b> in · <b>V</b> kamera</color>";
             if (toastT > 0f) msg = $"<color=#ffb070>{toast}</color>";
-            if (msg != null) GUI.Label(new Rect(0, h * 0.72f, w, 30), msg, hint);
+            if (msg != null)
+            {
+                var content = new GUIContent(msg);
+                var size = Sis.UI.UiSkin.Pill.CalcSize(content);
+                GUI.Box(new Rect(w / 2 - size.x / 2, h * 0.74f, size.x, 30f), content, Sis.UI.UiSkin.Pill);
+            }
 
-            if (!InVehicle)
-                GUI.Label(new Rect(0, h - 34, w, 24),
-                    "<color=#bbb><size=13>WASD yürü · Shift koş · Space zıpla · V 1./3. şahıs · 1/2/3 alet · sol tık vur · E al / bin · Tab envanter · Esc fareyi bırak</size></color>", hint);
+            if (!InVehicle && showHelp)
+                GUI.Label(new Rect(0, h - 16, w, 14),
+                    "<size=11>WASD yürü · Shift koş · Space zıpla · V 1./3. şahıs · 1–4 alet · sol tık vur (basılı tut) · E al / kullan / bin · Tab envanter · C üretim · H yardımı gizle</size>", Sis.UI.UiSkin.Hint);
         }
+
+        bool showHelp = true;
     }
 }

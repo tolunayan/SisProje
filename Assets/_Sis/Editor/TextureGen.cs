@@ -104,6 +104,38 @@ namespace Sis.EditorTools
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
+        /// <summary>Parçacık dokusu: yumuşak, kenarları gürültüyle bozulmuş yuvarlak leke (alev ve duman için).</summary>
+        public static Texture2D Soft(int size = 128)
+        {
+            string path = $"{Folder}/Doku_Parcacik.png";
+            var existing = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (existing != null) return existing;
+            if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets/_Sis", "Textures");
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
+                    float d = Mathf.Sqrt(u * u + v * v);
+                    float n = Mathf.PerlinNoise(x * 0.09f + 3f, y * 0.09f + 7f) * 0.35f + Mathf.PerlinNoise(x * 0.2f, y * 0.2f) * 0.15f;
+                    float a = Mathf.Clamp01(1f - d * (1.05f + n));
+                    a = a * a * (3f - 2f * a);
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                }
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.SetPixels32(px);
+            tex.Apply();
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path);
+            var imp = (TextureImporter)AssetImporter.GetAtPath(path);
+            imp.wrapMode = TextureWrapMode.Clamp;
+            imp.alphaIsTransparency = true;
+            imp.mipmapEnabled = true;
+            imp.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
         // ---- tekrar eden (dikişsiz) gürültü ----
 
         static float N(float u, float v, float freq, float ox, float oy)

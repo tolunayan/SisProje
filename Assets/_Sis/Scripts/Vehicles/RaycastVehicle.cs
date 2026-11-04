@@ -45,6 +45,7 @@ namespace Sis.Vehicles
             public float depth;        // o anki iz derinliği
             public bool hasLast;
             public Vector2 last;       // son damganın konumu (iz aralıksız olsun)
+            public float muS = -1f, crrS; // yumuşatılmış tutuş ve yuvarlanma direnci (zemin geçişi)
         }
 
         /// <summary>Sahnedeki bütün araçlar (yakındaki aracı bulmak için).</summary>
@@ -60,6 +61,9 @@ namespace Sis.Vehicles
         public float SpeedKmh => rb ? rb.linearVelocity.magnitude * 3.6f : 0f;
         public float SteerAngle => steer;
         public float Throttle => thr;
+        public float Brake => brk;
+        /// <summary>0..1 aracın ne kadar çamurlu / tozlu olduğu (kirlenme görseli için).</summary>
+        public float Dirt { get; set; }
 
         Rigidbody rb;
         float inUp, inDown, inSteer;
@@ -143,6 +147,8 @@ namespace Sis.Vehicles
 
         void FixedUpdate()
         {
+            // Play modundayken kod yeniden derlenirse kaydedilmeyen alanlar sıfırlanır; toparlan.
+            if (Wheels == null) { rb = GetComponent<Rigidbody>(); ApplyConfig(); if (!enabled) return; }
             var c = config;
             float dt = Time.fixedDeltaTime;
             int n = Wheels.Length;
@@ -316,6 +322,17 @@ namespace Sis.Vehicles
                     GetSurface(W.collider, out sMu, out sCrr, out W.surface);
                 }
 
+                // zemin geçişinde tutuş birden zıplamasın: teker yol aldıkça yeni değere yaklaşır
+                if (W.muS < 0f) { W.muS = sMu; W.crrS = sCrr; }
+                else
+                {
+                    float travel = (Mathf.Abs(W.vLong) + 0.3f) * dt / Mathf.Max(0.05f, c.surfaceBlendDistance);
+                    float kb = Mathf.Clamp01(travel * 2.5f);
+                    W.muS += (sMu - W.muS) * kb;
+                    W.crrS += (sCrr - W.crrS) * kb;
+                }
+                sMu = W.muS; sCrr = W.crrS;
+
                 // Teker yönü (ön tekerler direksiyonla döner), zemine yatırılmış
                 Vector3 fwW = spec.front ? Quaternion.AngleAxis(steer * Mathf.Rad2Deg, up) * fw : fw;
                 Vector3 fwG = Vector3.ProjectOnPlane(fwW, nrm).normalized;
@@ -334,7 +351,11 @@ namespace Sis.Vehicles
                 bool hbWheel = inHb && !spec.front;
                 float Fd = driven ? wheelTorque / nd / r : 0f;
                 float bdir = -Mathf.Clamp(vLong / 0.4f, -1f, 1f);
-                float Fb = bdir * (brk * 0.85f + hold) * Fz * 1.1f;
+                // fren dağılımı (ön ağırlıklı) + ABS: tutuşun bir kısmı hep yanal kuvvete kalsın
+                float bias = spec.front ? c.brakeBias : 1f - c.brakeBias;
+                float Fb = bdir * brk * bias * c.brakeStrength * staticLoad;
+                Fb = Mathf.Clamp(Fb, -maxF * c.absLimit, maxF * c.absLimit);
+                Fb += bdir * hold * Fz;
                 if (hbWheel) Fb = bdir * Fz * 0.9f;
                 float Frr = -Mathf.Clamp(vLong / 0.5f, -1f, 1f) * sCrr * Fz;
 
@@ -457,7 +478,7 @@ namespace Sis.Vehicles
 
         void LateUpdate()
         {
-            if (wheelVisuals == null || Wheels == null) return;
+            if (wheelVisuals == null || Wheels == null || config == null) return;
             var c = config;
             float dt = Time.deltaTime;
             for (int i = 0; i < wheelVisuals.Length && i < Wheels.Length; i++)

@@ -13,25 +13,25 @@ MonoBehaviour:
   m_Name: Kamyonet
   m_EditorClassIdentifier: Assembly-CSharp::Sis.Vehicles.VehicleConfig
   displayName: Arazi kamyoneti
-  mass: 1750
-  centerOfMass: {x: 0, y: -0.15, z: 0.05}
+  mass: 1850
+  centerOfMass: {x: 0, y: -0.27, z: -0.046285916}
   aeroDrag: 0.9
-  seat: {x: -0.42603484, y: 0.48986506, z: -0.060231596}
+  seat: {x: -0.46759918, y: 0.57711405, z: -0.025132388}
   wheels:
   - name: "\xD6n sol"
-    mount: {x: -0.8192438, y: -0.22, z: 1.109048}
+    mount: {x: -0.89917004, y: -0.22, z: 1.2172478}
     front: 1
   - name: "\xD6n sa\u011F"
-    mount: {x: 0.8207561, y: -0.22, z: 1.1081858}
+    mount: {x: 0.90082985, y: -0.22, z: 1.2163014}
     front: 1
   - name: Arka sol
-    mount: {x: -0.81924474, y: -0.22, z: -1.1077487}
+    mount: {x: -0.8991711, y: -0.22, z: -1.2158219}
     front: 0
   - name: "Arka sa\u011F"
-    mount: {x: 0.81773245, y: -0.22, z: -1.1094849}
+    mount: {x: 0.8975112, y: -0.22, z: -1.2177275}
     front: 0
-  wheelRadius: 0.42797863
-  tireWidth: 0.4174206
+  wheelRadius: 0.46973264
+  tireWidth: 0.45814455
   restLength: 0.52
   springK: 50000
   damperC: 4800
@@ -40,7 +40,7 @@ MonoBehaviour:
   pacB: 8
   pacC: 1.45
   loadSensitivity: 0.12
-  peakTorque: 400
+  peakTorque: 420
   idleRpm: 850
   redlineRpm: 6000
   gears:
@@ -57,3 +57,7 @@ MonoBehaviour:
   start4x4: 1
   steerMax: 0.62
   steerFade: 0.055
+  brakeBias: 0.62
+  brakeStrength: 2
+  absLimit: 0.78
+  surfaceBlendDistance: 0.8
