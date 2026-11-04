@@ -23,15 +23,15 @@ namespace Sis.Player
         public Renderer[] bodyRenderers;
 
         [Header("Hareket")]
-        public float walkSpeed = 1.8f;
-        public float runSpeed = 5.6f;
+        public float walkSpeed = 3.8f;
+        public float runSpeed = 6.5f;
         public float jumpSpeed = 4.3f;
         public float gravity = 9.81f;
         public float eyeHeight = 1.65f;
         public float mouseSensitivity = 0.1f;
 
         [Header("Araç")]
-        public float enterDistance = 3.4f;
+        public float enterDistance = 4.2f;
         [Tooltip("Araçtan inerken bu hızın (m/s) altında olmak gerekir.")]
         public float maxExitSpeed = 3f;
 
@@ -152,7 +152,7 @@ namespace Sis.Player
             if (cc.isGrounded && hs > 0.3f && ground != null)
             {
                 stride += hs * dt;
-                if (stride > (run ? 1.2f : 0.72f))
+                if (stride > (run ? 1.5f : 1.05f))
                 {
                     stride = 0f;
                     leftFoot = !leftFoot;

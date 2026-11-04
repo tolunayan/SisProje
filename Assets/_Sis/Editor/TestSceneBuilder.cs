@@ -38,12 +38,6 @@ namespace Sis.EditorTools
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
-            // Atmosfer: hafif mavi-gri sis (oyunun ana havası)
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogDensity = 0.012f;
-            RenderSettings.fogColor = new Color(0.62f, 0.67f, 0.72f);
-
             // Malzemeler
             var mAsphalt = Mat("Zemin_Asfalt", new Color(0.29f, 0.31f, 0.33f));
             var mRamp = Mat("Rampa", new Color(0.55f, 0.55f, 0.52f));
@@ -66,6 +60,22 @@ namespace Sis.EditorTools
             var dg = groundGo.AddComponent<DeformableGround>();
             dg.material = mGround;
             float half = dg.cells * dg.cellSize * 0.5f;
+
+            // Çamur bölgesinde su: derin izler ve çukurlar suyla dolar
+            var water = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            water.name = "Çamur suyu";
+            Object.DestroyImmediate(water.GetComponent<Collider>());
+            float mudStart = dg.roadHalfWidth, mudSize = half - mudStart;
+            water.transform.position = new Vector3(mudStart + mudSize * 0.5f, -0.21f, mudStart + mudSize * 0.5f);
+            water.transform.localScale = new Vector3(mudSize / 10f, 1f, mudSize / 10f);
+            var wr = water.GetComponent<Renderer>();
+            wr.sharedMaterial = WaterMat();
+            wr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            // Otlar (oyun başında dağıtılır)
+            var grass = new GameObject("Otlar").AddComponent<GrassField>();
+            grass.greenMat = GrassMat("Ot", new Color(0.36f, 0.46f, 0.25f));
+            grass.dryMat = GrassMat("Kuru_Ot", new Color(0.66f, 0.58f, 0.38f));
 
             // Arazinin dışı: düz asfalt (dört kutu, üstleri y = 0)
             var outer = new GameObject("Dış zemin (asfalt)").transform;
@@ -118,7 +128,7 @@ namespace Sis.EditorTools
             var player = BuildPlayer(Mat("Oyuncu_Parka", new Color(0.33f, 0.42f, 0.44f), 0.2f),
                                      Mat("Oyuncu_Atki", new Color(0.78f, 0.38f, 0.12f), 0.2f),
                                      Mat("Oyuncu_Ten", new Color(0.78f, 0.6f, 0.48f), 0.3f), mDark);
-            player.transform.position = new Vector3(-3f, 0.3f, 3.5f);
+            player.transform.position = new Vector3(-2.2f, 0.3f, 2.6f);
             player.transform.rotation = Quaternion.Euler(0f, 120f, 0f);
             var pc = player.GetComponent<PlayerController>();
             var tools = player.GetComponent<PlayerTools>();
@@ -129,13 +139,15 @@ namespace Sis.EditorTools
             pc.vehicleCamera = follow;
             car.GetComponent<VehicleInput>().hasDriver = false;
 
-            // Işık: alçak, hafif sıcak güneş
-            var sun = Object.FindAnyObjectByType<Light>();
-            if (sun != null)
-            {
-                sun.transform.rotation = Quaternion.Euler(28f, -35f, 0f);
-                sun.intensity = 1.1f;
-            }
+            // Işık, gökyüzü, sis ve renk düzeltme
+            Light sun = null;
+            foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+                if (l.type == LightType.Directional) { sun = l; break; }
+            SetupAtmosphere(cam.GetComponent<Camera>(), sun);
+
+            // Gece / gündüz (N)
+            var dn = new GameObject("Gece-gündüz").AddComponent<DayNight>();
+            dn.sun = sun;
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             Selection.activeGameObject = car;
@@ -144,7 +156,7 @@ namespace Sis.EditorTools
                 "Yaya başlıyorsun: E ile kamyonete bin, E ile in, V kamera.\n" +
                 "Ağaç: 2 balta + sol tık · Kaya: 3 kazma + sol tık · E topla · Tab envanter.\n" +
                 "Araç kavşakta doğuya bakıyor. Sol önde çamur, sağ önde orman toprağı, arkada kar ve kum.\n" +
-                "Güneye giden yolda tümsekler, arazinin doğusunda rampalar var. F2: izleri temizle.",
+                "Güneye giden yolda tümsekler, arazinin doğusunda rampalar var. F2: izleri temizle. N: gece/gündüz.",
                 "Tamam");
         }
 
@@ -181,6 +193,24 @@ namespace Sis.EditorTools
             Box(vis, "Panjur", dark, new Vector3(0f, 0.0f, 2.405f), new Vector3(1.1f, 0.3f, 0.02f));
             Box(vis, "Far sol", lamp, new Vector3(-0.68f, 0.02f, 2.405f), new Vector3(0.3f, 0.18f, 0.02f));
             Box(vis, "Far sağ", lamp, new Vector3(0.68f, 0.02f, 2.405f), new Vector3(0.3f, 0.18f, 0.02f));
+
+            // Farlar (gece yanar)
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var lg = new GameObject(side < 0 ? "Far ışığı sol" : "Far ışığı sağ");
+                lg.transform.SetParent(root.transform, false);
+                lg.transform.localPosition = new Vector3(side * 0.68f, 0.02f, 2.5f);
+                lg.transform.localRotation = Quaternion.Euler(7f, side * 3f, 0f);
+                var l = lg.AddComponent<Light>();
+                l.type = LightType.Spot;
+                l.range = 50f;
+                l.spotAngle = 64f;
+                l.innerSpotAngle = 28f;
+                l.intensity = 5f;
+                l.color = new Color(1f, 0.92f, 0.76f);
+                l.shadows = side < 0 ? LightShadows.Soft : LightShadows.None;
+                l.enabled = false;
+            }
 
             // Kabin içi (kokpit kamerası için): torpido, gösterge, direksiyon, koltuklar
             var gauge = Mat("Arac_Gosterge", new Color(0.18f, 0.2f, 0.2f), 0.6f);
@@ -300,11 +330,13 @@ namespace Sis.EditorTools
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (m == null)
             {
-                var shader = Shader.Find("Universal Render Pipeline/Particles/Lit");
-                if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
-                m = new Material(shader);
+                m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
                 AssetDatabase.CreateAsset(m, path);
             }
+            // kendi zemin shader'ımız (ıslaklık); bulunamazsa köşe rengini kullanan parçacık shader'ı
+            var zs = Shader.Find("Sis/Zemin");
+            if (zs == null) zs = Shader.Find("Universal Render Pipeline/Particles/Lit");
+            if (zs != null && m.shader != zs) m.shader = zs;
             m.SetColor("_BaseColor", Color.white);
             m.SetFloat("_Smoothness", 0.2f);
             m.SetFloat("_Metallic", 0f);
@@ -312,6 +344,144 @@ namespace Sis.EditorTools
             m.SetFloat("_ReceiveShadows", 1f);
             EditorUtility.SetDirty(m);
             return m;
+        }
+
+        static Material WaterMat()
+        {
+            var m = Mat("Camur_Suyu", new Color(0.1f, 0.08f, 0.055f, 0.9f), 0.93f, 0.1f);
+            MakeTransparent(m, new Color(0.1f, 0.08f, 0.055f, 0.9f));
+            return m;
+        }
+
+        static Material GrassMat(string name, Color c)
+        {
+            var m = Mat(name, c, 0.1f);
+            m.SetTexture("_BaseMap", TextureGen.Grass());
+            m.SetFloat("_AlphaClip", 1f);
+            m.SetFloat("_Cutoff", 0.45f);
+            m.EnableKeyword("_ALPHATEST_ON");
+            m.SetFloat("_Cull", 0f); // iki yüz
+            m.doubleSidedGI = true;
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
+            m.SetOverrideTag("RenderType", "TransparentCutout");
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        static void MakeTransparent(Material m, Color c)
+        {
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 0f);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            m.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            m.SetColor("_BaseColor", c);
+            EditorUtility.SetDirty(m);
+        }
+
+        /// <summary>Gökyüzü, ortam ışığı, sis, güneş, renk düzeltme (post-process) ve gölge mesafesi.</summary>
+        static void SetupAtmosphere(Camera cam, Light sun)
+        {
+            // gökyüzü
+            string skyPath = Root + "/Materials/Gokyuzu.mat";
+            var sky = AssetDatabase.LoadAssetAtPath<Material>(skyPath);
+            if (sky == null)
+            {
+                sky = new Material(Shader.Find("Skybox/Procedural"));
+                AssetDatabase.CreateAsset(sky, skyPath);
+            }
+            sky.SetFloat("_SunDisk", 2f);
+            sky.SetFloat("_SunSize", 0.03f);
+            sky.SetFloat("_SunSizeConvergence", 6f);
+            sky.SetFloat("_AtmosphereThickness", 1.35f);
+            sky.SetColor("_SkyTint", new Color(0.5f, 0.56f, 0.64f));
+            sky.SetColor("_GroundColor", new Color(0.27f, 0.28f, 0.29f));
+            sky.SetFloat("_Exposure", 1.05f);
+            EditorUtility.SetDirty(sky);
+            RenderSettings.skybox = sky;
+
+            // ortam ışığı (üç renk): soğuk gök, gri ufuk, toprak
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.56f, 0.62f, 0.7f);
+            RenderSettings.ambientEquatorColor = new Color(0.44f, 0.47f, 0.5f);
+            RenderSettings.ambientGroundColor = new Color(0.2f, 0.19f, 0.17f);
+
+            // sis: mavi-gri, uzaklar silinir
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Exponential;
+            RenderSettings.fogDensity = 0.017f;
+            RenderSettings.fogColor = new Color(0.6f, 0.65f, 0.7f);
+
+            // güneş: alçak ve hafif sıcak, yumuşak gölge
+            if (sun != null)
+            {
+                sun.transform.rotation = Quaternion.Euler(24f, -40f, 0f);
+                sun.intensity = 1.35f;
+                sun.color = new Color(1f, 0.92f, 0.8f);
+                sun.shadows = LightShadows.Soft;
+                sun.shadowStrength = 0.85f;
+                RenderSettings.sun = sun;
+            }
+
+            // renk düzeltme
+            string profPath = Root + "/Configs/Atmosfer.asset";
+            var prof = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.VolumeProfile>(profPath);
+            if (prof == null)
+            {
+                prof = ScriptableObject.CreateInstance<UnityEngine.Rendering.VolumeProfile>();
+                AssetDatabase.CreateAsset(prof, profPath);
+            }
+            var tm = Comp<UnityEngine.Rendering.Universal.Tonemapping>(prof);
+            tm.mode.Override(UnityEngine.Rendering.Universal.TonemappingMode.ACES);
+            var ca = Comp<UnityEngine.Rendering.Universal.ColorAdjustments>(prof);
+            ca.postExposure.Override(0.2f);
+            ca.contrast.Override(14f);
+            ca.saturation.Override(-14f);
+            var wb = Comp<UnityEngine.Rendering.Universal.WhiteBalance>(prof);
+            wb.temperature.Override(-6f);
+            var bl = Comp<UnityEngine.Rendering.Universal.Bloom>(prof);
+            bl.intensity.Override(0.45f);
+            bl.threshold.Override(1.05f);
+            bl.scatter.Override(0.65f);
+            var vg = Comp<UnityEngine.Rendering.Universal.Vignette>(prof);
+            vg.intensity.Override(0.28f);
+            vg.smoothness.Override(0.45f);
+            EditorUtility.SetDirty(prof);
+
+            var volGo = new GameObject("Atmosfer (renk düzeltme)");
+            var vol = volGo.AddComponent<UnityEngine.Rendering.Volume>();
+            vol.isGlobal = true;
+            vol.sharedProfile = prof;
+
+            // kamera: post-process ve kenar yumuşatma açık
+            var data = UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(cam);
+            data.renderPostProcessing = true;
+            data.antialiasing = UnityEngine.Rendering.Universal.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+
+            // gölgeler daha uzağa
+            var rp = (QualitySettings.renderPipeline != null ? QualitySettings.renderPipeline : UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline)
+                     as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            if (rp != null)
+            {
+                rp.shadowDistance = 110f;
+                EditorUtility.SetDirty(rp);
+            }
+        }
+
+        static T Comp<T>(UnityEngine.Rendering.VolumeProfile prof) where T : UnityEngine.Rendering.VolumeComponent
+        {
+            if (!prof.TryGet(out T c))
+            {
+                c = prof.Add<T>(true);
+                c.name = typeof(T).Name;
+                AssetDatabase.AddObjectToAsset(c, prof);
+            }
+            return c;
         }
 
         static Material Tex(Material m, TextureGen.Pattern p, Vector2 tiling)

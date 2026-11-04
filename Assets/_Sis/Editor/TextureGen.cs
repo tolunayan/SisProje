@@ -56,6 +56,54 @@ namespace Sis.EditorTools
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
+        /// <summary>Ot öbeği dokusu: şeffaf zemin üstünde sivri ot yaprakları (beyaz-gri; renk malzemeden).</summary>
+        public static Texture2D Grass(int size = 256)
+        {
+            string path = $"{Folder}/Doku_Ot.png";
+            var existing = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (existing != null) return existing;
+            if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets/_Sis", "Textures");
+
+            var px = new Color32[size * size];
+            var rnd = new System.Random(5);
+            for (int b = 0; b < 46; b++)
+            {
+                float x0 = 0.08f + (float)rnd.NextDouble() * 0.84f;          // kök
+                float h = 0.45f + (float)rnd.NextDouble() * 0.53f;            // boy
+                float lean = ((float)rnd.NextDouble() - 0.5f) * 0.5f;         // eğim
+                float w0 = 0.012f + (float)rnd.NextDouble() * 0.018f;         // kök genişliği
+                float shade = 0.7f + (float)rnd.NextDouble() * 0.3f;
+                for (int y = 0; y < size; y++)
+                {
+                    float t = y / (float)size;
+                    if (t > h) break;
+                    float k = t / h;
+                    float cx = x0 + lean * k * k;                             // kavisli
+                    float w = w0 * (1f - k);                                  // sivri uç
+                    int xa = Mathf.FloorToInt((cx - w) * size), xb = Mathf.CeilToInt((cx + w) * size);
+                    for (int x = xa; x <= xb; x++)
+                    {
+                        if (x < 0 || x >= size) continue;
+                        float v = Mathf.Lerp(0.45f, 1f, k) * shade;           // dipte koyu, uçta açık
+                        byte c = (byte)(Mathf.Clamp01(v) * 255f);
+                        px[y * size + x] = new Color32(c, c, c, 255);
+                    }
+                }
+            }
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.SetPixels32(px);
+            tex.Apply();
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path);
+            var imp = (TextureImporter)AssetImporter.GetAtPath(path);
+            imp.wrapMode = TextureWrapMode.Clamp;
+            imp.alphaIsTransparency = true;
+            imp.mipmapEnabled = true;
+            imp.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
         // ---- tekrar eden (dikişsiz) gürültü ----
 
         static float N(float u, float v, float freq, float ox, float oy)

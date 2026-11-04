@@ -198,22 +198,36 @@ namespace Sis.Ground
             float depth = Mathf.Max(0f, -d[g]);
             float bermH = Mathf.Max(0f, d[g]);
             Color c = baseC;
+            float wet; // alfa kanalı = ıslaklık (shader: koyulaşma + parlaklık)
+            // zemin türleri arasında yumuşak renk geçişi için hafif leke (taban yüksekliğinden)
+            float tone = 1f + hb[g] * 0.35f;
             switch (k)
             {
                 case SurfaceKind.Kar:
-                    // karda iz: grimsi mavi, sıkışmış kar
-                    c = Color.Lerp(baseC, new Color(0.62f, 0.68f, 0.78f), Mathf.Clamp01(depth * 4f + wear[g] * 0.5f));
+                    // karda iz: grimsi mavi, sıkışmış kar biraz parlar
+                    c = Color.Lerp(baseC, new Color(0.6f, 0.66f, 0.76f), Mathf.Clamp01(depth * 4f + wear[g] * 0.5f));
+                    wet = 0.12f + Mathf.Clamp01(depth * 2.5f) * 0.45f;
                     break;
                 case SurfaceKind.Asfalt:
                     c = baseC * (1f - wear[g] * 0.35f); // lastik izi
+                    wet = 0.12f;
                     break;
-                default:
-                    // çamur/kum/orman: iz koyulaşır ve ıslak görünür, kabarma biraz açık
-                    c = baseC * (1f - Mathf.Clamp01(depth * 1.4f) * 0.45f - wear[g] * 0.15f + bermH * 0.25f);
+                case SurfaceKind.Camur:
+                    // çamur hep nemli; iz derinleştikçe ıslak ve koyu, kabarma kuruya yakın
+                    c = baseC * tone * (1f - Mathf.Clamp01(depth * 1.4f) * 0.35f - wear[g] * 0.12f + bermH * 0.3f);
+                    wet = Mathf.Clamp01(0.35f + depth * 2.2f + wear[g] * 0.3f - bermH * 1.5f);
+                    break;
+                case SurfaceKind.Kum:
+                    c = baseC * tone * (1f - Mathf.Clamp01(depth * 1.6f) * 0.3f + bermH * 0.2f);
+                    wet = Mathf.Clamp01(depth * 0.8f);
+                    break;
+                default: // orman toprağı
+                    c = baseC * tone * (1f - Mathf.Clamp01(depth * 2f) * 0.4f - wear[g] * 0.15f);
+                    wet = Mathf.Clamp01(0.08f + depth * 3f);
                     break;
             }
             c *= 1.18f; // doku ortalama ~0.85 karartır; telafi
-            c.a = 1f;
+            c.a = wet;
             return c;
         }
 

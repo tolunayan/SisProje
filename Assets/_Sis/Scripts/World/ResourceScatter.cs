@@ -57,6 +57,7 @@ namespace Sis.World
                 float z = ((float)rnd.NextDouble() * 2f - 1f) * half;
                 if (Mathf.Min(Mathf.Abs(x), Mathf.Abs(z)) < roadClearance) continue;
                 if (x * x + z * z < spawnClearance * spawnClearance) continue;
+                if (NearTestPoint(x, z)) continue;
                 var s = ground.SurfaceAt(x, z);
                 if (s == SurfaceKind.Asfalt) continue;
 
@@ -85,6 +86,15 @@ namespace Sis.World
             }
         }
 
+        // test ışınlama noktaları (1–5 tuşları) boş kalsın
+        static readonly Vector2[] testPoints = { new(12f, 30f), new(-12f, 30f), new(-12f, -30f), new(12f, -30f) };
+        static bool NearTestPoint(float x, float z)
+        {
+            foreach (var p in testPoints)
+                if ((p.x - x) * (p.x - x) + (p.y - z) * (p.y - z) < 12f * 12f) return true;
+            return false;
+        }
+
         bool Free(float x, float z, float r)
         {
             foreach (var p in placed)
@@ -102,17 +112,36 @@ namespace Sis.World
             p.y = GroundY(p.x, p.z) - 0.05f;
             var root = new GameObject("Ağaç");
             root.transform.SetParent(transform, false);
-            root.transform.SetPositionAndRotation(p, Quaternion.Euler(0f, yaw, 0f));
+            // her ağaç biraz farklı: hafif eğim, taç genişliği, renk tonu
+            float tiltX = Random.Range(-3f, 3f), tiltZ = Random.Range(-3f, 3f);
+            root.transform.SetPositionAndRotation(p, Quaternion.Euler(tiltX, yaw, tiltZ));
 
             var vis = new GameObject("Görsel").transform;
             vis.SetParent(root.transform, false);
 
             float tr = 0.17f + h * 0.012f;
-            Prim(PrimitiveType.Cylinder, vis, "Gövde", trunkMat, new Vector3(0f, h * 0.3f, 0f), new Vector3(tr * 2f, h * 0.3f, tr * 2f));
+            float wide = Random.Range(0.85f, 1.2f);
+            var trunk = Prim(PrimitiveType.Cylinder, vis, "Gövde", trunkMat, new Vector3(0f, h * 0.3f, 0f), new Vector3(tr * 2f, h * 0.3f, tr * 2f));
             var cm = snowy ? snowCrownMat : crownMat;
-            Cone(vis, "Taç 1", cm, h * 0.22f, h * 0.42f, 1.55f + h * 0.05f);
-            Cone(vis, "Taç 2", cm, h * 0.42f, h * 0.38f, 1.2f + h * 0.04f);
-            Cone(vis, "Taç 3", cm, h * 0.62f, h * 0.38f, 0.8f + h * 0.02f);
+            int tiers = h > 8.5f ? 4 : 3;
+            var mpb = new MaterialPropertyBlock();
+            Color baseC = cm.HasProperty("_BaseColor") ? cm.GetColor("_BaseColor") : Color.white;
+            Color tint = snowy ? baseC * Random.Range(0.92f, 1.06f)
+                               : new Color(baseC.r * Random.Range(0.8f, 1.25f), baseC.g * Random.Range(0.85f, 1.15f), baseC.b * Random.Range(0.8f, 1.1f));
+            tint.a = 1f;
+            mpb.SetColor("_BaseColor", tint);
+            for (int i = 0; i < tiers; i++)
+            {
+                float t = i / (float)(tiers - 1);
+                float y = h * Mathf.Lerp(0.2f, 0.66f, t);
+                float ch = h * Mathf.Lerp(0.42f, 0.36f, t);
+                float r = Mathf.Lerp(1.6f + h * 0.05f, 0.75f + h * 0.02f, t) * wide;
+                Cone(vis, $"Taç {i + 1}", cm, y, ch, r).SetPropertyBlock(mpb);
+            }
+            var tmpb = new MaterialPropertyBlock();
+            Color tb = trunkMat.HasProperty("_BaseColor") ? trunkMat.GetColor("_BaseColor") : Color.white;
+            tmpb.SetColor("_BaseColor", tb * Random.Range(0.8f, 1.15f));
+            trunk.GetComponent<Renderer>().SetPropertyBlock(tmpb);
 
             var col = root.AddComponent<CapsuleCollider>();
             col.radius = tr + 0.08f;
@@ -208,14 +237,16 @@ namespace Sis.World
             return go;
         }
 
-        static void Cone(Transform parent, string name, Material m, float y, float h, float r)
+        static Renderer Cone(Transform parent, string name, Material m, float y, float h, float r)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.localPosition = new Vector3(0f, y, 0f);
             go.transform.localScale = new Vector3(r * 2f, h, r * 2f);
             go.AddComponent<MeshFilter>().sharedMesh = MeshGen.Cone();
-            go.AddComponent<MeshRenderer>().sharedMaterial = m;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = m;
+            return mr;
         }
     }
 }
