@@ -45,3 +45,12 @@ crashlytics-build.properties
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Asset Store paketleri (çok büyük; GitHub 100 MB sınırı). Asset Store'dan tekrar indirilir:
+#  - Unity Terrain - URP Demo Scene, FREE Pickup (Pack_Pickup), Mini Pickup Truck 2 (Premisul)
+/[Aa]ssets/TerrainDemoScene_URP/
+/[Aa]ssets/TerrainDemoScene_URP.meta
+/[Aa]ssets/Pack_Pickup/
+/[Aa]ssets/Pack_Pickup.meta
+/[Aa]ssets/Premisul/
+/[Aa]ssets/Premisul.meta

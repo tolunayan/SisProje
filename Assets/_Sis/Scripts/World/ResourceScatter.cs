@@ -23,6 +23,12 @@ namespace Sis.World
         [Tooltip("Başlangıç noktasının etrafını boş bırak (m).")]
         public float spawnClearance = 14f;
 
+        [Header("Hazır modeller (boşsa kodla üretilmiş şekiller kullanılır)")]
+        public GameObject[] treePrefabs;
+        [Tooltip("Karlı bölge ağaçları (boşsa treePrefabs).")]
+        public GameObject[] snowTreePrefabs;
+        public GameObject[] rockPrefabs;
+
         [Header("Malzemeler")]
         public Material trunkMat;
         public Material crownMat;
@@ -107,8 +113,31 @@ namespace Sis.World
 
         // ---------------- Yapıcılar ----------------
 
+        static GameObject Pick(GameObject[] a) => a != null && a.Length > 0 ? a[Random.Range(0, a.Length)] : null;
+
+        /// <summary>Hazır modeli sarmalayıcı altına koyar; sarmalayıcı Harvestable'ın sallayıp devirdiği "görsel" olur.</summary>
+        static Transform PlaceModel(GameObject prefab, Transform parent, float yaw, float scale, out Bounds b)
+        {
+            var vis = new GameObject("Görsel").transform;
+            vis.SetParent(parent, false);
+            var inst = Instantiate(prefab, vis);
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            inst.transform.localScale = Vector3.one * scale;
+            foreach (var c in inst.GetComponentsInChildren<Collider>(true)) Destroy(c);
+            b = new Bounds(parent.position, Vector3.zero);
+            bool first = true;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>())
+            {
+                if (first) { b = r.bounds; first = false; } else b.Encapsulate(r.bounds);
+            }
+            return vis;
+        }
+
         void MakeTree(Vector3 p, float h, float yaw, bool snowy)
         {
+            var prefab = Pick(snowy && snowTreePrefabs != null && snowTreePrefabs.Length > 0 ? snowTreePrefabs : treePrefabs);
+            if (prefab != null) { MakeTreeModel(prefab, p, yaw); return; }
             p.y = GroundY(p.x, p.z) - 0.05f;
             var root = new GameObject("Ağaç");
             root.transform.SetParent(transform, false);
@@ -156,8 +185,32 @@ namespace Sis.World
             hv.visual = vis;
         }
 
+        void MakeTreeModel(GameObject prefab, Vector3 p, float yaw)
+        {
+            p.y = GroundY(p.x, p.z) - 0.08f;
+            var root = new GameObject("Ağaç");
+            root.transform.SetParent(transform, false);
+            root.transform.position = p;
+            var vis = PlaceModel(prefab, root.transform, yaw, Random.Range(0.75f, 1.15f), out var b);
+            float h = Mathf.Max(3f, b.max.y - p.y);
+
+            var col = root.AddComponent<CapsuleCollider>();
+            col.radius = Mathf.Clamp(h * 0.025f, 0.2f, 0.45f);
+            col.height = 3.2f;
+            col.center = new Vector3(0f, 1.6f, 0f);
+
+            var hv = root.AddComponent<Harvestable>();
+            hv.kind = HarvestKind.Agac;
+            hv.maxHp = 7f;
+            hv.yield = 3;
+            hv.height = h;
+            hv.visual = vis;
+        }
+
         void MakeRock(Vector3 p, float size, float yaw)
         {
+            var prefab = Pick(rockPrefabs);
+            if (prefab != null) { MakeRockModel(prefab, p, size, yaw); return; }
             p.y = GroundY(p.x, p.z) - size * 0.15f;
             var root = new GameObject("Kaya");
             root.transform.SetParent(transform, false);
@@ -180,6 +233,35 @@ namespace Sis.World
             hv.maxHp = 6f;
             hv.yield = 4;
             hv.visual = vis.transform;
+        }
+
+        void MakeRockModel(GameObject prefab, Vector3 p, float size, float yaw)
+        {
+            p.y = GroundY(p.x, p.z);
+            var root = new GameObject("Kaya");
+            root.transform.SetParent(transform, false);
+            root.transform.position = p;
+            // önce 1 ölçekle koy, sonra en geniş yatay boyu hedef boya getir
+            var vis = PlaceModel(prefab, root.transform, yaw, 1f, out var b);
+            float ext = Mathf.Max(b.size.x, b.size.z, 0.1f);
+            float target = size * 1.5f;
+            var inst = vis.GetChild(0);
+            inst.localScale *= target / ext;
+            // tabanı biraz gömülü olsun (havada durmasın)
+            float bottom = (b.min.y - p.y) * (target / ext);
+            float hgt = b.size.y * (target / ext);
+            inst.localPosition = new Vector3(-(b.center.x - p.x) * (target / ext), -bottom - hgt * 0.18f, -(b.center.z - p.z) * (target / ext));
+
+            var col = root.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, hgt * 0.32f, 0f);
+            float k = target / ext;
+            col.size = new Vector3(b.size.x * k * 0.85f, hgt * 0.8f, b.size.z * k * 0.85f);
+
+            var hv = root.AddComponent<Harvestable>();
+            hv.kind = HarvestKind.Kaya;
+            hv.maxHp = 6f;
+            hv.yield = 4;
+            hv.visual = vis;
         }
 
         public void SpawnLog(Vector3 p, Vector3 dir)

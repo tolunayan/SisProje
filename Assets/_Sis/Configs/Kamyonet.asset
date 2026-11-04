@@ -16,21 +16,22 @@ MonoBehaviour:
   mass: 1750
   centerOfMass: {x: 0, y: -0.15, z: 0.05}
   aeroDrag: 0.9
+  seat: {x: -0.42603484, y: 0.48986506, z: -0.060231596}
   wheels:
   - name: "\xD6n sol"
-    mount: {x: -0.82, y: -0.22, z: 1.4}
+    mount: {x: -0.8192438, y: -0.22, z: 1.109048}
     front: 1
   - name: "\xD6n sa\u011F"
-    mount: {x: 0.82, y: -0.22, z: 1.4}
+    mount: {x: 0.8207561, y: -0.22, z: 1.1081858}
     front: 1
   - name: Arka sol
-    mount: {x: -0.82, y: -0.22, z: -1.45}
+    mount: {x: -0.81924474, y: -0.22, z: -1.1077487}
     front: 0
   - name: "Arka sa\u011F"
-    mount: {x: 0.82, y: -0.22, z: -1.45}
+    mount: {x: 0.81773245, y: -0.22, z: -1.1094849}
     front: 0
-  wheelRadius: 0.43
-  tireWidth: 0.34
+  wheelRadius: 0.42797863
+  tireWidth: 0.4174206
   restLength: 0.52
   springK: 50000
   damperC: 4800

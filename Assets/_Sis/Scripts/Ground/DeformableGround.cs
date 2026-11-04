@@ -49,6 +49,7 @@ namespace Sis.Ground
         float org;
         float[] hb, d, wear;
         byte[] surf;
+        Vector4[] blend; // köşe başına doku ağırlıkları (çamur, kar, kum, orman); kalan = yol
         Chunk[] chunks;
         int nChunk;
         readonly HashSet<Collider> chunkColliders = new HashSet<Collider>();
@@ -85,7 +86,46 @@ namespace Sis.Ground
                     hb[g] = BaseShape(x, z, (SurfaceKind)surf[g]);
                 }
 
+            BuildBlend();
             BuildChunks();
+        }
+
+        /// <summary>Doku geçişleri: sınırları gürültüyle bük, sonra 5×5 komşulukta ortala (yumuşak, doğal kenar).</summary>
+        void BuildBlend()
+        {
+            var kw = new byte[nv * nv];
+            for (int j = 0; j < nv; j++)
+                for (int i = 0; i < nv; i++)
+                {
+                    float x = org + i * cellSize, z = org + j * cellSize;
+                    float wx = (Mathf.PerlinNoise(x * 0.35f + 3.1f, z * 0.35f + 8.4f) - 0.5f) * 1.8f;
+                    float wz = (Mathf.PerlinNoise(x * 0.35f + 41.7f, z * 0.35f + 19.2f) - 0.5f) * 1.8f;
+                    kw[j * nv + i] = (byte)KindAt(x + wx, z + wz);
+                }
+            blend = new Vector4[nv * nv];
+            const int R = 2;
+            for (int j = 0; j < nv; j++)
+                for (int i = 0; i < nv; i++)
+                {
+                    Vector4 acc = Vector4.zero; int n = 0;
+                    for (int dj = -R; dj <= R; dj++)
+                    {
+                        int J = Mathf.Clamp(j + dj, 0, nv - 1);
+                        for (int di = -R; di <= R; di++)
+                        {
+                            int I = Mathf.Clamp(i + di, 0, nv - 1);
+                            switch ((SurfaceKind)kw[J * nv + I])
+                            {
+                                case SurfaceKind.Camur: acc.x += 1f; break;
+                                case SurfaceKind.Kar: acc.y += 1f; break;
+                                case SurfaceKind.Kum: acc.z += 1f; break;
+                                case SurfaceKind.Orman: acc.w += 1f; break;
+                            }
+                            n++;
+                        }
+                    }
+                    blend[j * nv + i] = acc / n;
+                }
         }
 
         void OnDestroy() { if (Instance == this) Instance = null; }
@@ -151,11 +191,16 @@ namespace Sis.Ground
                     c.mesh.MarkDynamic();
                     FillChunk(c, w, h);
                     var uv = new Vector2[w * h];
+                    var uv1 = new Vector4[w * h];
                     for (int j = 0; j < h; j++)
                         for (int i = 0; i < w; i++)
+                        {
                             uv[j * w + i] = new Vector2((c.i0 + i) * cellSize * uvScale, (c.j0 + j) * cellSize * uvScale);
+                            uv1[j * w + i] = blend[(c.j0 + j) * nv + c.i0 + i];
+                        }
                     c.mesh.vertices = c.verts;
                     c.mesh.uv = uv;
+                    c.mesh.SetUVs(1, uv1);
                     c.mesh.triangles = tris;
                     c.mesh.normals = c.normals;
                     c.mesh.colors32 = c.colors;
@@ -191,42 +236,42 @@ namespace Sis.Ground
 
         float H(int i, int j) { int g = j * nv + i; return hb[g] + d[g]; }
 
+        /// <summary>
+        /// Köşe rengi: rgb = doku üstüne çarpan (×0.5 kodlu; shader ×2 yapar), alfa = ıslaklık.
+        /// Asıl renk artık dokulardan geliyor; burası sadece izi koyulaştırır, kabarmayı açar.
+        /// </summary>
         Color32 ColorAt(int g)
         {
             var k = (SurfaceKind)surf[g];
-            Color baseC = SurfaceProps.Get(k).color;
             float depth = Mathf.Max(0f, -d[g]);
             float bermH = Mathf.Max(0f, d[g]);
-            Color c = baseC;
-            float wet; // alfa kanalı = ıslaklık (shader: koyulaşma + parlaklık)
-            // zemin türleri arasında yumuşak renk geçişi için hafif leke (taban yüksekliğinden)
-            float tone = 1f + hb[g] * 0.35f;
+            Color c;
+            float wet;
             switch (k)
             {
                 case SurfaceKind.Kar:
                     // karda iz: grimsi mavi, sıkışmış kar biraz parlar
-                    c = Color.Lerp(baseC, new Color(0.6f, 0.66f, 0.76f), Mathf.Clamp01(depth * 4f + wear[g] * 0.5f));
-                    wet = 0.12f + Mathf.Clamp01(depth * 2.5f) * 0.45f;
+                    c = Color.Lerp(Color.white, new Color(0.72f, 0.76f, 0.86f), Mathf.Clamp01(depth * 4f + wear[g] * 0.5f));
+                    wet = 0.1f + Mathf.Clamp01(depth * 2.5f) * 0.45f;
                     break;
                 case SurfaceKind.Asfalt:
-                    c = baseC * (1f - wear[g] * 0.35f); // lastik izi
-                    wet = 0.12f;
+                    c = Color.white * (1f - wear[g] * 0.3f); // lastik izi
+                    wet = 0.05f;
                     break;
                 case SurfaceKind.Camur:
-                    // çamur hep nemli; iz derinleştikçe ıslak ve koyu, kabarma kuruya yakın
-                    c = baseC * tone * (1f - Mathf.Clamp01(depth * 1.4f) * 0.35f - wear[g] * 0.12f + bermH * 0.3f);
-                    wet = Mathf.Clamp01(0.35f + depth * 2.2f + wear[g] * 0.3f - bermH * 1.5f);
+                    c = Color.white * (1f - Mathf.Clamp01(depth * 1.4f) * 0.3f - wear[g] * 0.1f + bermH * 0.35f);
+                    wet = Mathf.Clamp01(0.3f + depth * 2.2f + wear[g] * 0.3f - bermH * 1.5f);
                     break;
                 case SurfaceKind.Kum:
-                    c = baseC * tone * (1f - Mathf.Clamp01(depth * 1.6f) * 0.3f + bermH * 0.2f);
+                    c = Color.white * (1f - Mathf.Clamp01(depth * 1.6f) * 0.25f + bermH * 0.2f);
                     wet = Mathf.Clamp01(depth * 0.8f);
                     break;
                 default: // orman toprağı
-                    c = baseC * tone * (1f - Mathf.Clamp01(depth * 2f) * 0.4f - wear[g] * 0.15f);
-                    wet = Mathf.Clamp01(0.08f + depth * 3f);
+                    c = Color.white * (1f - Mathf.Clamp01(depth * 2f) * 0.35f - wear[g] * 0.15f);
+                    wet = Mathf.Clamp01(0.05f + depth * 3f);
                     break;
             }
-            c *= 1.18f; // doku ortalama ~0.85 karartır; telafi
+            c *= 0.5f;
             c.a = wet;
             return c;
         }

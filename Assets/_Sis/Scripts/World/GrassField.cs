@@ -14,6 +14,13 @@ namespace Sis.World
     {
         public Material greenMat;
         public Material dryMat;
+        [Header("Hazır ot modelleri (boşsa çapraz dörtgen otlar)")]
+        public GameObject[] greenPrefabs;
+        public GameObject[] dryPrefabs;
+        [Tooltip("Bu yüksekliğin altına ot koyma (çamur suyu).")]
+        public float waterLevel = -999f;
+        [Tooltip("Hazır modellerde yoğunluk çarpanı.")]
+        public float prefabDensityMul = 0.8f;
         public int seed = 3;
         [Tooltip("Orman toprağında 1 m² başına öbek.")]
         public float forestDensity = 0.55f;
@@ -40,6 +47,9 @@ namespace Sis.World
             int nr = Mathf.CeilToInt(size / region);
             var green = new Dictionary<int, Batch>();
             var dry = new Dictionary<int, Batch>();
+            bool usePrefabs = greenPrefabs != null && greenPrefabs.Length > 0;
+            // hazır model modu: (model, bölge) başına birleştirilecek örnekler
+            var parts = new Dictionary<(GameObject, int), List<CombineInstance>>();
 
             // yoğunluk noktaları: her 1 m²'ye bir deneme, zemin türüne göre olasılık
             for (float z = org + 1f; z < org + size - 1f; z += 1f)
@@ -57,7 +67,27 @@ namespace Sis.World
                     };
                     // kümelenme: gürültüyle seyrek/yoğun lekeler
                     dens *= Mathf.Clamp01(Mathf.PerlinNoise(px * 0.08f + 40f, pz * 0.08f + 9f) * 1.8f - 0.25f);
+                    if (usePrefabs) dens *= prefabDensityMul;
                     if (rnd.NextDouble() > dens) continue;
+                    float gy = ground.Height(px, pz);
+                    if (gy < waterLevel + 0.04f) continue;
+
+                    if (usePrefabs)
+                    {
+                        var arr = s == SurfaceKind.Kum && dryPrefabs != null && dryPrefabs.Length > 0 ? dryPrefabs : greenPrefabs;
+                        var pf = arr[rnd.Next(arr.Length)];
+                        int rk = Mathf.FloorToInt((px - org) / region) + Mathf.FloorToInt((pz - org) / region) * nr;
+                        if (!parts.TryGetValue((pf, rk), out var list)) parts[(pf, rk)] = list = new List<CombineInstance>();
+                        float sc = 0.8f + (float)rnd.NextDouble() * 0.5f;
+                        var m = Matrix4x4.TRS(new Vector3(px, gy - 0.02f, pz), Quaternion.Euler(0f, (float)rnd.NextDouble() * 360f, 0f), Vector3.one * sc);
+                        foreach (var mf in pf.GetComponentsInChildren<MeshFilter>())
+                        {
+                            if (mf.sharedMesh == null) continue;
+                            var local = pf.transform.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+                            list.Add(new CombineInstance { mesh = mf.sharedMesh, transform = m * local });
+                        }
+                        continue;
+                    }
 
                     int key = Mathf.FloorToInt((px - org) / region) + Mathf.FloorToInt((pz - org) / region) * nr;
                     var dict = s == SurfaceKind.Kum ? dry : green;
@@ -69,8 +99,28 @@ namespace Sis.World
                     AddClump(b, new Vector3(px, ground.Height(px, pz) - 0.03f, pz), w, h, yaw, tint);
                 }
 
+            if (usePrefabs) { BuildPrefabs(parts); return; }
             Build(green, greenMat, "Ot");
             Build(dry, dryMat, "Kuru ot");
+        }
+
+        void BuildPrefabs(Dictionary<(GameObject, int), List<CombineInstance>> parts)
+        {
+            foreach (var kv in parts)
+            {
+                var pf = kv.Key.Item1;
+                var src = pf.GetComponentInChildren<MeshRenderer>();
+                if (src == null || kv.Value.Count == 0) continue;
+                var mesh = new Mesh { name = pf.name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                mesh.CombineMeshes(kv.Value.ToArray(), true, true);
+                mesh.RecalculateBounds();
+                var go = new GameObject($"{pf.name} {kv.Key.Item2}");
+                go.transform.SetParent(transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = src.sharedMaterial;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
         }
 
         static void AddClump(Batch b, Vector3 p, float w, float h, float yaw, byte tint)

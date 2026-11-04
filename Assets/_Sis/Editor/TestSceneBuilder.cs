@@ -21,6 +21,8 @@ namespace Sis.EditorTools
         const string Root = "Assets/_Sis";
         const string ScenePath = Root + "/Scenes/AracTest.unity";
         const string ConfigPath = Root + "/Configs/Kamyonet.asset";
+        const string Demo = "Assets/TerrainDemoScene_URP/";
+        const string Det = Demo + "Prefabs/Details/";
 
         [MenuItem("Sis/Araç test sahnesini oluştur", priority = 0)]
         public static void Build()
@@ -49,7 +51,7 @@ namespace Sis.EditorTools
             mLamp.EnableKeyword("_EMISSION");
             mLamp.SetColor("_EmissionColor", new Color(1f, 0.85f, 0.55f) * 2f);
             var mGround = GroundMat();
-            mGround.SetTexture("_BaseMap", TextureGen.Get(TextureGen.Pattern.Zemin));
+            SetupGroundTextures(mGround);
             mAsphalt.SetTexture("_BaseMap", TextureGen.Get(TextureGen.Pattern.Asfalt));
             mAsphalt.SetTextureScale("_BaseMap", new Vector2(40f, 40f));
             mAsphalt.SetColor("_BaseColor", new Color(0.36f, 0.38f, 0.4f));
@@ -66,7 +68,8 @@ namespace Sis.EditorTools
             water.name = "Çamur suyu";
             Object.DestroyImmediate(water.GetComponent<Collider>());
             float mudStart = dg.roadHalfWidth, mudSize = half - mudStart;
-            water.transform.position = new Vector3(mudStart + mudSize * 0.5f, -0.21f, mudStart + mudSize * 0.5f);
+            const float waterLevel = -0.34f; // sadece derin izlerde ve çukurlarda görünür
+            water.transform.position = new Vector3(mudStart + mudSize * 0.5f, waterLevel, mudStart + mudSize * 0.5f);
             water.transform.localScale = new Vector3(mudSize / 10f, 1f, mudSize / 10f);
             var wr = water.GetComponent<Renderer>();
             wr.sharedMaterial = WaterMat();
@@ -76,6 +79,11 @@ namespace Sis.EditorTools
             var grass = new GameObject("Otlar").AddComponent<GrassField>();
             grass.greenMat = GrassMat("Ot", new Color(0.36f, 0.46f, 0.25f));
             grass.dryMat = GrassMat("Kuru_Ot", new Color(0.66f, 0.58f, 0.38f));
+            grass.waterLevel = waterLevel;
+            grass.greenPrefabs = Prefabs(Det + "Grass_A", Det + "Grass_B", Det + "Grass_C", Det + "Grass_D",
+                                         Det + "Grass_A", Det + "Grass_B", Det + "Grass_C", Det + "Grass_D",
+                                         Det + "Fern_A", Det + "Fern_B", Det + "Fern_C", Det + "Bush_A", Det + "Heather_A");
+            grass.dryPrefabs = Prefabs(Det + "GrassDry_A", Det + "GrassDry_B", Det + "GrassDry_C", Det + "GrassDry_D", Det + "BushDry_A");
 
             // Arazinin dışı: düz asfalt (dört kutu, üstleri y = 0)
             var outer = new GameObject("Dış zemin (asfalt)").transform;
@@ -98,7 +106,9 @@ namespace Sis.EditorTools
             }
 
             // Araç: kavşakta, doğuya (+X) bakıyor; sağında çamur, solunda orman toprağı
-            var car = BuildPickup(cfg, mBody, mDark, mGlass, mRim, mLamp);
+            var pickupModel = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Pack_Pickup/Prefabs/Pickup.prefab");
+            var car = pickupModel != null ? BuildPickupModel(ref cfg, pickupModel) : null;
+            if (car == null) car = BuildPickup(cfg, mBody, mDark, mGlass, mRim, mLamp);
             car.transform.position = new Vector3(0f, 1.5f, 0f);
             car.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
 
@@ -113,7 +123,15 @@ namespace Sis.EditorTools
             sc.stoneMat = sc.rockMat;
             sc.chipWoodMat = Mat("Yonga", new Color(0.78f, 0.64f, 0.44f));
             sc.chipStoneMat = Mat("Kirinti", new Color(0.6f, 0.58f, 0.55f));
+            sc.maxTrees = 170;
             sc.leafMat = Mat("Yaprak_Parca", new Color(0.24f, 0.34f, 0.2f));
+            const string T = Demo + "Prefabs/Trees/";
+            sc.treePrefabs = Prefabs(T + "Pines/Pine_A/Pine_A", T + "Pines/Pine_B/Pine_B", T + "Pines/Pine_C/Pine_C", T + "Pines/Pine_D/Pine_D",
+                                     T + "Conifer/Conifer", T + "Cypress/Cypress_Forest_Desktop");
+            sc.snowTreePrefabs = Prefabs(T + "Conifer/Conifer", T + "Pines/Pine_A/Pine_A", T + "Pines/Pine_C/Pine_C");
+            const string R = Demo + "Prefabs/Rocks/";
+            sc.rockPrefabs = Prefabs(R + "Rock_A_01", R + "Rock_A_02", R + "Rock_B_01", R + "Rock_B_02", R + "Rock_C_01", R + "Rock_C_02",
+                                     R + "Rock_D", R + "Rock_Overgrown_A", R + "Rock_Overgrown_B", R + "Rock_Overgrown_C", R + "Rock_Overgrown_D");
 
             // Kamera
             var camComp = Object.FindAnyObjectByType<Camera>();
@@ -150,6 +168,7 @@ namespace Sis.EditorTools
             dn.sun = sun;
 
             EditorSceneManager.SaveScene(scene, ScenePath);
+            AssetDatabase.SaveAssets();
             Selection.activeGameObject = car;
             EditorUtility.DisplayDialog("Sis",
                 "Araç test sahnesi hazır: " + ScenePath + "\n\nPlay'e bas. W/S gaz-fren, A/D direksiyon, Space el freni, F 4×4, R doğrult.\n" +
@@ -252,6 +271,194 @@ namespace Sis.EditorTools
             var veh = root.AddComponent<RaycastVehicle>();
             veh.config = cfg;
             veh.wheelVisuals = wheels;
+            root.AddComponent<VehicleInput>();
+            root.AddComponent<VehicleHud>();
+            return root;
+        }
+
+
+        // ---------- Hazır paketler ----------
+
+        /// <summary>Var olan prefab'ları yükler (".prefab" eklenir); bulunamayanları atlar.</summary>
+        static GameObject[] Prefabs(params string[] paths)
+        {
+            var list = new System.Collections.Generic.List<GameObject>();
+            foreach (var p in paths)
+            {
+                var go = AssetDatabase.LoadAssetAtPath<GameObject>(p + ".prefab");
+                if (go != null) list.Add(go);
+                else Debug.LogWarning("Sis: prefab bulunamadı: " + p);
+            }
+            return list.ToArray();
+        }
+
+        /// <summary>Demo arazi dokusu: klasördeki adı "tür" ile biten doku (BaseColor/Albedo, Normal).</summary>
+        static Texture2D DemoTex(string layer, params string[] kinds)
+        {
+            string folder = Demo + "Terrain/Textures/" + layer;
+            if (!AssetDatabase.IsValidFolder(folder)) return null;
+            foreach (var kind in kinds)
+                foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { folder }))
+                {
+                    var path = AssetDatabase.GUIDToAssetPath(guid);
+                    if (System.IO.Path.GetFileNameWithoutExtension(path).EndsWith("_" + kind))
+                        return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+                }
+            return null;
+        }
+
+        static void SetLayer(Material m, string prop, string layer)
+        {
+            var c = DemoTex(layer, "BaseColor", "Albedo");
+            var n = DemoTex(layer, "Normal");
+            if (c != null) m.SetTexture(prop + "Tex", c);
+            if (n != null) m.SetTexture(prop + "Nrm", n);
+        }
+
+        /// <summary>Zemin türlerine gerçek dokular: yol çakıl, çamur gelgit çamuru, kum çakıllı kum, orman toprak + yosun.</summary>
+        static void SetupGroundTextures(Material m)
+        {
+            SetLayer(m, "_Road", "Black_Sand_A");
+            SetLayer(m, "_Mud", "Tidal_Pools_B");
+            SetLayer(m, "_Snow", "Pebbles_B");
+            SetLayer(m, "_Sand", "Pebbles_B");
+            SetLayer(m, "_Forest", "Grass_Soil_A");
+            var moss = DemoTex("Grass_Moss_A", "BaseColor");
+            m.SetTexture("_ForestTex2", moss != null ? moss : m.GetTexture("_ForestTex"));
+            m.SetColor("_RoadTint", new Color(0.95f, 0.95f, 0.95f));
+            m.SetColor("_MudTint", new Color(1.05f, 0.95f, 0.85f));
+            m.SetColor("_SnowTint", new Color(0.88f, 0.91f, 0.96f));
+            m.SetColor("_SandTint", new Color(1.45f, 1.18f, 0.84f));
+            m.SetColor("_ForestTint", new Color(1f, 1f, 1f));
+            m.SetFloat("_Tiling", 1.25f);
+            EditorUtility.SetDirty(m);
+        }
+
+        static Bounds RendBounds(System.Collections.Generic.IEnumerable<Renderer> rs)
+        {
+            bool first = true; var b = new Bounds();
+            foreach (var r in rs) { if (first) { b = r.bounds; first = false; } else b.Encapsulate(r.bounds); }
+            return b;
+        }
+
+        static Transform FindDeep(Transform t, string name)
+        {
+            if (t.name == name) return t;
+            foreach (Transform c in t) { var f = FindDeep(c, name); if (f != null) return f; }
+            return null;
+        }
+
+        /// <summary>
+        /// Hazır kamyonet modeli (Pack_Pickup) + bizim ışın tekerlekli fiziğimiz.
+        /// Modelin kendi script/çarpıştırıcı/rigidbody'si silinir; tekerlek ölçüleri modelden okunup araç ayarına yazılır.
+        /// </summary>
+        static GameObject BuildPickupModel(ref VehicleConfig cfg, GameObject prefab)
+        {
+            var root = new GameObject("Kamyonet");
+            var rb = root.AddComponent<Rigidbody>();
+            rb.mass = cfg.mass;
+
+            var vis = new GameObject("Görsel").transform;
+            vis.SetParent(root.transform, false);
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            PrefabUtility.UnpackPrefabInstance(inst, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            foreach (var mb in inst.GetComponentsInChildren<MonoBehaviour>(true)) Object.DestroyImmediate(mb);
+            foreach (var c in inst.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            foreach (var r in inst.GetComponentsInChildren<Rigidbody>(true)) Object.DestroyImmediate(r);
+            // paket açma sırasında ayar dosyası yeniden yüklenmiş olabilir → taze referans al
+            if (cfg == null) cfg = AssetDatabase.LoadAssetAtPath<VehicleConfig>(ConfigPath);
+            inst.transform.SetParent(vis, false);
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+            inst.transform.localScale = Vector3.one;
+
+            // tekerlekler: model sırası bizim sıramızla aynı (ön sol, ön sağ, arka sol, arka sağ)
+            string[] names = { "FL_Mesh", "FR_Mesh", "BL_Mesh", "BR_Mesh" };
+            var wt = new Transform[4];
+            for (int i = 0; i < 4; i++) wt[i] = FindDeep(inst.transform, names[i]);
+            if (System.Array.Exists(wt, w => w == null || w.GetComponent<Renderer>() == null))
+            {
+                Debug.LogWarning("Sis: kamyonet modelinde tekerlek bulunamadı, kutu araç kullanılıyor.");
+                Object.DestroyImmediate(root);
+                Object.DestroyImmediate(inst);
+                return null;
+            }
+
+            // ölçek: iz genişliği bizim aracınkiyle aynı olsun (1.64 m)
+            var wb = new Bounds[4];
+            for (int i = 0; i < 4; i++) wb[i] = wt[i].GetComponent<Renderer>().bounds;
+            float rawTrack = Mathf.Abs(wb[1].center.x - wb[0].center.x);
+            float s = 1.64f / Mathf.Max(0.01f, rawTrack);
+            vis.localScale = Vector3.one * s;
+
+            // tekerlek merkezlerini aracın yerel uzayına taşı: XZ ortada, Y = bağlantı − (yay boyu − durağan sıkışma)
+            const float mountY = -0.22f;
+            for (int i = 0; i < 4; i++) wb[i] = wt[i].GetComponent<Renderer>().bounds;
+            Vector3 mid = (wb[0].center + wb[1].center + wb[2].center + wb[3].center) * 0.25f;
+            float staticComp = cfg.mass * 9.81f * 0.25f / Mathf.Max(1f, cfg.springK);
+            float wheelY = mountY - (cfg.restLength - staticComp);
+            vis.localPosition = new Vector3(-mid.x, wheelY - mid.y, -mid.z);
+
+            float radius = wb[0].extents.y;
+            cfg.wheelRadius = radius;
+            cfg.tireWidth = wb[0].size.x;
+            var pivots = new Transform[4];
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 c = wt[i].GetComponent<Renderer>().bounds.center; // kök orijinde → dünya = yerel
+                cfg.wheels[i].mount = new Vector3(c.x, mountY, c.z);
+                var pivot = new GameObject("Teker " + cfg.wheels[i].name).transform;
+                pivot.SetParent(root.transform, false);
+                pivot.localPosition = c;
+                wt[i].SetParent(pivot, true);
+                pivots[i] = pivot;
+            }
+
+            // gövde çarpışması: tekerlekler hariç bütün parçaların kutusu
+            var bodyR = new System.Collections.Generic.List<Renderer>();
+            foreach (var r in inst.GetComponentsInChildren<Renderer>()) bodyR.Add(r);
+            var bb = RendBounds(bodyR);
+            float h = bb.size.y;
+            var colLow = root.AddComponent<BoxCollider>();
+            colLow.center = new Vector3(bb.center.x, bb.min.y + h * 0.36f, bb.center.z);
+            colLow.size = new Vector3(bb.size.x * 0.92f, h * 0.5f, bb.size.z * 0.96f);
+
+            // sürücü gözü ve kabin: direksiyonun biraz arkası ve üstü
+            var steer = FindDeep(inst.transform, "SteeringWheel");
+            Vector3 sw = steer != null && steer.GetComponent<Renderer>() != null
+                ? steer.GetComponent<Renderer>().bounds.center
+                : new Vector3(-bb.size.x * 0.22f, bb.min.y + h * 0.6f, bb.center.z + bb.size.z * 0.1f);
+            cfg.seat = sw + new Vector3(0f, 0.3f, -0.42f);
+            var colCab = root.AddComponent<BoxCollider>();
+            float cabTop = bb.max.y;
+            float cabBottom = bb.min.y + h * 0.55f;
+            colCab.center = new Vector3(bb.center.x, (cabTop + cabBottom) * 0.5f, sw.z - 0.35f);
+            colCab.size = new Vector3(bb.size.x * 0.85f, cabTop - cabBottom, 1.5f);
+
+            // farlar (gece yanar)
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var lg = new GameObject(side < 0 ? "Far ışığı sol" : "Far ışığı sağ");
+                lg.transform.SetParent(root.transform, false);
+                lg.transform.localPosition = new Vector3(side * bb.size.x * 0.32f, bb.min.y + h * 0.42f, bb.max.z + 0.08f);
+                lg.transform.localRotation = Quaternion.Euler(7f, side * 3f, 0f);
+                var l = lg.AddComponent<Light>();
+                l.type = LightType.Spot;
+                l.range = 50f;
+                l.spotAngle = 64f;
+                l.innerSpotAngle = 28f;
+                l.intensity = 5f;
+                l.color = new Color(1f, 0.92f, 0.76f);
+                l.shadows = side < 0 ? LightShadows.Soft : LightShadows.None;
+                l.enabled = false;
+            }
+
+            if (cfg == null) cfg = AssetDatabase.LoadAssetAtPath<VehicleConfig>(ConfigPath);
+            EditorUtility.SetDirty(cfg);
+
+            var veh = root.AddComponent<RaycastVehicle>();
+            veh.config = cfg;
+            veh.wheelVisuals = pivots;
             root.AddComponent<VehicleInput>();
             root.AddComponent<VehicleHud>();
             return root;
@@ -408,23 +615,23 @@ namespace Sis.EditorTools
             // ortam ışığı (üç renk): soğuk gök, gri ufuk, toprak
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.56f, 0.62f, 0.7f);
-            RenderSettings.ambientEquatorColor = new Color(0.44f, 0.47f, 0.5f);
-            RenderSettings.ambientGroundColor = new Color(0.2f, 0.19f, 0.17f);
+            RenderSettings.ambientEquatorColor = new Color(0.5f, 0.53f, 0.55f);
+            RenderSettings.ambientGroundColor = new Color(0.27f, 0.25f, 0.21f);
 
             // sis: mavi-gri, uzaklar silinir
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogDensity = 0.017f;
+            RenderSettings.fogDensity = 0.0105f;
             RenderSettings.fogColor = new Color(0.6f, 0.65f, 0.7f);
 
             // güneş: alçak ve hafif sıcak, yumuşak gölge
             if (sun != null)
             {
-                sun.transform.rotation = Quaternion.Euler(24f, -40f, 0f);
-                sun.intensity = 1.35f;
+                sun.transform.rotation = Quaternion.Euler(42f, -40f, 0f);
+                sun.intensity = 1.7f;
                 sun.color = new Color(1f, 0.92f, 0.8f);
                 sun.shadows = LightShadows.Soft;
-                sun.shadowStrength = 0.85f;
+                sun.shadowStrength = 0.72f;
                 RenderSettings.sun = sun;
             }
 
@@ -439,7 +646,7 @@ namespace Sis.EditorTools
             var tm = Comp<UnityEngine.Rendering.Universal.Tonemapping>(prof);
             tm.mode.Override(UnityEngine.Rendering.Universal.TonemappingMode.ACES);
             var ca = Comp<UnityEngine.Rendering.Universal.ColorAdjustments>(prof);
-            ca.postExposure.Override(0.2f);
+            ca.postExposure.Override(0.35f);
             ca.contrast.Override(14f);
             ca.saturation.Override(-14f);
             var wb = Comp<UnityEngine.Rendering.Universal.WhiteBalance>(prof);

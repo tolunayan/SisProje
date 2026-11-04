@@ -59,10 +59,13 @@ namespace Sis.World
             // düz gölge için her üçgen kendi köşelerini alır
             var v = new Vector3[f.Length];
             var t = new int[f.Length];
-            // yüz listesi sağ el kuralına göre; Unity saat yönünü ön yüz sayar → her üçgeni ters çevir
+            // her üçgenin yüzü dışarı baksın: Unity'de ön yüz için cross(b-a, c-a) dışarıyı göstermeli
             for (int i = 0; i < f.Length; i += 3)
             {
-                v[i] = b[f[i]]; v[i + 1] = b[f[i + 2]]; v[i + 2] = b[f[i + 1]];
+                Vector3 a = b[f[i]], bb = b[f[i + 1]], c = b[f[i + 2]];
+                Vector3 n = Vector3.Cross(bb - a, c - a);
+                if (Vector3.Dot(n, a + bb + c) < 0f) { var tmp = bb; bb = c; c = tmp; }
+                v[i] = a; v[i + 1] = bb; v[i + 2] = c;
                 t[i] = i; t[i + 1] = i + 1; t[i + 2] = i + 2;
             }
             rock = new Mesh { name = "Kaya", vertices = v, triangles = t };
